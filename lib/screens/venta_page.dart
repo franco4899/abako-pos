@@ -2,6 +2,7 @@ import 'dart:io' show Platform;
 
 import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:sqlite3/common.dart' hide Row;
 import 'package:uuid/uuid.dart';
@@ -10,6 +11,7 @@ import '../db.dart';
 import '../theme/abako_colors.dart';
 import '../utils/app_snackbar.dart';
 import '../utils/money_input.dart';
+import '../utils/plataforma.dart';
 import '../utils/product_avatar.dart';
 import '../widgets/barcode_scan_screen.dart';
 import '../widgets/venta_confirmada_popup.dart';
@@ -107,19 +109,152 @@ class VentaPage extends StatefulWidget {
   State<VentaPage> createState() => _VentaPageState();
 }
 
+// En escritorio se usa lector de códigos USB, que tipea como un teclado: el
+// buscador tiene que tener el foco siempre (revisión UX #5). En móvil no, para
+// no abrir el teclado en pantalla solo.
+final bool _esEscritorio = esEscritorio;
+
 class _VentaPageState extends State<VentaPage> {
   final _searchController = TextEditingController();
+  final _searchFocus = FocusNode(debugLabel: 'buscador venta');
+  // Panel de cobro embebido de escritorio, para los atajos de cobro (#8).
+  final _ticketKey = GlobalKey<_TicketPanelState>();
 
   String _categoryFilter = 'Todos';
   String? _depositoId;
   final List<_CartLine> _cart = [];
   bool _guardando = false;
+  bool _visible = false;
 
   @override
   void initState() {
     super.initState();
     _searchController.addListener(() => setState(() {}));
     _loadDepositoId();
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    // El shell deja las secciones vivas en un IndexedStack y solo habilita
+    // TickerMode en la visible: al volver a "Punto de venta" se re-enfoca el
+    // buscador.
+    final visible = TickerMode.valuesOf(context).enabled;
+    if (visible && !_visible) _enfocarBuscador();
+    _visible = visible;
+  }
+
+  void _enfocarBuscador() {
+    if (!_esEscritorio) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || !TickerMode.valuesOf(context).enabled) return;
+      // Con un diálogo u hoja abierta arriba no se le roba el foco.
+      if (ModalRoute.of(context)?.isCurrent == false) return;
+      _searchFocus.requestFocus();
+    });
+  }
+
+  /// Si se tipea con el foco en otro lado de la pantalla (un botón, una
+  /// tarjeta de producto), las teclas van al buscador en vez de perderse —
+  /// así no se pierde un código escaneado. No intercepta si el foco está en
+  /// otro campo de texto (Recibido, cliente, etc.).
+  KeyEventResult _redirigirTeclas(FocusNode node, KeyEvent event) {
+    if (!_esEscritorio || event is! KeyDownEvent) return KeyEventResult.ignored;
+    if (_atajo(event)) return KeyEventResult.handled;
+    if (_searchFocus.hasFocus) return KeyEventResult.ignored;
+    final char = event.character;
+    if (char == null || char.length != 1 || char.codeUnitAt(0) < 32) {
+      return KeyEventResult.ignored;
+    }
+    final teclado = HardwareKeyboard.instance;
+    if (teclado.isControlPressed ||
+        teclado.isAltPressed ||
+        teclado.isMetaPressed) {
+      return KeyEventResult.ignored;
+    }
+    final enCampoDeTexto =
+        FocusManager.instance.primaryFocus?.context
+            ?.findAncestorWidgetOfExactType<EditableText>() !=
+        null;
+    if (enCampoDeTexto) return KeyEventResult.ignored;
+
+    final texto = _searchController.text + char;
+    _searchController.value = TextEditingValue(
+      text: texto,
+      selection: TextSelection.collapsed(offset: texto.length),
+    );
+    _searchFocus.requestFocus();
+    return KeyEventResult.handled;
+  }
+
+  /// Atajos de teclado de Vender (revisión UX #8, lista completa en
+  /// widgets/atajos_dialog.dart). Ninguno es una letra o número suelto: el
+  /// lector USB tipea como un teclado sobre el buscador.
+  bool _atajo(KeyDownEvent event) {
+    final key = event.logicalKey;
+    final teclado = HardwareKeyboard.instance;
+    final ctrl = teclado.isControlPressed;
+    final alt = teclado.isAltPressed;
+
+    if (key == LogicalKeyboardKey.f2 ||
+        (ctrl && key == LogicalKeyboardKey.keyF)) {
+      _searchFocus.requestFocus();
+      _searchController.selection = TextSelection(
+        baseOffset: 0,
+        extentOffset: _searchController.text.length,
+      );
+      return true;
+    }
+    if (key == LogicalKeyboardKey.f12 ||
+        (ctrl &&
+            (key == LogicalKeyboardKey.enter ||
+                key == LogicalKeyboardKey.numpadEnter))) {
+      _ticketKey.currentState?.cobrarAtajo();
+      return true;
+    }
+    if (key == LogicalKeyboardKey.escape) {
+      _searchController.clear();
+      _searchFocus.requestFocus();
+      return true;
+    }
+    if (alt) {
+      final metodo = switch (key) {
+        LogicalKeyboardKey.keyE => 'Efectivo',
+        LogicalKeyboardKey.keyT => 'Tarjeta',
+        LogicalKeyboardKey.keyR => 'Transferencia',
+        _ => null,
+      };
+      if (metodo != null) {
+        _ticketKey.currentState?.atajoMetodo(metodo);
+        return true;
+      }
+    }
+
+    // +, − y Supr sobre la última línea del ticket: solo con el buscador
+    // vacío (si no, Supr tiene que seguir borrando texto) y fuera de otros
+    // campos de texto (Monto, Recibido).
+    final enOtroCampo =
+        !_searchFocus.hasFocus &&
+        FocusManager.instance.primaryFocus?.context
+                ?.findAncestorWidgetOfExactType<EditableText>() !=
+            null;
+    if (_cart.isEmpty || _searchController.text.isNotEmpty || enOtroCampo) {
+      return false;
+    }
+    final ultima = _cart.length - 1;
+    if (key == LogicalKeyboardKey.numpadAdd) {
+      _ajustarCantidad(ultima, 1);
+      return true;
+    }
+    if (key == LogicalKeyboardKey.numpadSubtract) {
+      _ajustarCantidad(ultima, -1);
+      return true;
+    }
+    if (key == LogicalKeyboardKey.delete) {
+      _quitarLinea(ultima);
+      return true;
+    }
+    return false;
   }
 
   Future<void> _loadDepositoId() async {
@@ -134,6 +269,7 @@ class _VentaPageState extends State<VentaPage> {
   @override
   void dispose() {
     _searchController.dispose();
+    _searchFocus.dispose();
     super.dispose();
   }
 
@@ -149,6 +285,7 @@ class _VentaPageState extends State<VentaPage> {
         _cart.add(_CartLine(producto: p));
       }
     });
+    _enfocarBuscador();
   }
 
   void _ajustarCantidad(int index, double delta) {
@@ -160,23 +297,60 @@ class _VentaPageState extends State<VentaPage> {
         _cart[index].cantidad = nueva;
       }
     });
+    _enfocarBuscador();
   }
 
-  void _quitarLinea(int index) => setState(() => _cart.removeAt(index));
+  void _quitarLinea(int index) {
+    setState(() => _cart.removeAt(index));
+    _enfocarBuscador();
+  }
 
-  void _buscarPorCodigoExacto(String codigo, List<_ProductoVenta> productos) {
+  /// Escaneo continuo con la cámara (móvil): solo código exacto, y el aviso
+  /// se muestra en la pantalla de la cámara en vez de un snackbar.
+  ResultadoEscaneo _agregarEscaneado(
+    String codigo,
+    List<_ProductoVenta> productos,
+  ) {
+    final code = codigo.trim();
+    final match = productos.where((p) => p.sku == code);
+    if (match.isEmpty) {
+      return ResultadoEscaneo(
+        ok: false,
+        mensaje: 'No se encontró ningún producto con código "$code"',
+      );
+    }
+    final p = match.first;
+    _addProducto(p);
+    final cantidad = _cart.firstWhere((l) => l.producto.id == p.id).cantidad;
+    return ResultadoEscaneo(
+      ok: true,
+      mensaje: '${p.nombre} · ${cantidad.round()} en el ticket',
+    );
+  }
+
+  /// Enter en el buscador: primero busca el código exacto (lector USB); si no
+  /// hay, y lo escrito deja un solo producto en la grilla, agrega ese.
+  void _buscarPorCodigoExacto(
+    String codigo,
+    List<_ProductoVenta> productos,
+    List<_ProductoVenta> filtrados,
+  ) {
     final code = codigo.trim();
     if (code.isEmpty) return;
     final match = productos.where((p) => p.sku == code);
-    if (match.isEmpty) {
+    final elegido = match.isNotEmpty
+        ? match.first
+        : (filtrados.length == 1 ? filtrados.first : null);
+    if (elegido == null) {
       mostrarSnack(
         context,
         'No se encontró ningún producto con código "$code"',
         kind: SnackKind.error,
       );
+      _enfocarBuscador();
       return;
     }
-    _addProducto(match.first);
+    _addProducto(elegido);
     _searchController.clear();
   }
 
@@ -238,8 +412,10 @@ class _VentaPageState extends State<VentaPage> {
         // (Navigator.maybePop() en _TicketPanelState._handleConfirmar) —
         // si se abriera en el mismo frame, ese maybePop() cerraría el
         // popup en vez de la hoja, por quedar arriba en la pila.
-        WidgetsBinding.instance.addPostFrameCallback((_) {
-          if (mounted) mostrarVentaConfirmada(context, total: total);
+        WidgetsBinding.instance.addPostFrameCallback((_) async {
+          if (!mounted) return;
+          await mostrarVentaConfirmada(context, total: total);
+          _enfocarBuscador();
         });
       }
     } finally {
@@ -291,7 +467,12 @@ class _VentaPageState extends State<VentaPage> {
           );
         }
 
-        return _buildVenta(context);
+        return Focus(
+          canRequestFocus: false,
+          skipTraversal: true,
+          onKeyEvent: _redirigirTeclas,
+          child: _buildVenta(context),
+        );
       },
     );
   }
@@ -332,8 +513,14 @@ class _VentaPageState extends State<VentaPage> {
               categories: categories,
               categoryFilter: _categoryFilter,
               searchController: _searchController,
-              onCategoryFilter: (c) => setState(() => _categoryFilter = c),
-              onSearchSubmit: (code) => _buscarPorCodigoExacto(code, productos),
+              searchFocus: _searchFocus,
+              onCategoryFilter: (c) {
+                setState(() => _categoryFilter = c);
+                _enfocarBuscador();
+              },
+              onSearchSubmit: (code) =>
+                  _buscarPorCodigoExacto(code, productos, filtered),
+              onEscaneoContinuo: (code) => _agregarEscaneado(code, productos),
               onTapProducto: _addProducto,
             );
 
@@ -347,6 +534,7 @@ class _VentaPageState extends State<VentaPage> {
                     SizedBox(
                       width: 380,
                       child: _TicketPanel(
+                        key: _ticketKey,
                         cart: _cart,
                         guardando: _guardando,
                         rounded: false,
@@ -494,8 +682,10 @@ class _ProductGrid extends StatelessWidget {
     required this.categories,
     required this.categoryFilter,
     required this.searchController,
+    required this.searchFocus,
     required this.onCategoryFilter,
     required this.onSearchSubmit,
+    required this.onEscaneoContinuo,
     required this.onTapProducto,
   });
 
@@ -505,8 +695,10 @@ class _ProductGrid extends StatelessWidget {
   final List<String> categories;
   final String categoryFilter;
   final TextEditingController searchController;
+  final FocusNode searchFocus;
   final ValueChanged<String> onCategoryFilter;
   final ValueChanged<String> onSearchSubmit;
+  final ResultadoEscaneo Function(String code) onEscaneoContinuo;
   final ValueChanged<_ProductoVenta> onTapProducto;
 
   @override
@@ -568,7 +760,9 @@ class _ProductGrid extends StatelessWidget {
             ),
             child: _SearchField(
               controller: searchController,
+              focusNode: searchFocus,
               onSubmitted: onSearchSubmit,
+              onEscaneoContinuo: onEscaneoContinuo,
             ),
           ),
           Padding(
@@ -744,30 +938,45 @@ class _CategoryChip extends StatelessWidget {
 }
 
 class _SearchField extends StatelessWidget {
-  const _SearchField({required this.controller, required this.onSubmitted});
+  const _SearchField({
+    required this.controller,
+    required this.focusNode,
+    required this.onSubmitted,
+    required this.onEscaneoContinuo,
+  });
   final TextEditingController controller;
+  final FocusNode focusNode;
   final ValueChanged<String> onSubmitted;
+  final ResultadoEscaneo Function(String code) onEscaneoContinuo;
 
   bool get _camaraDisponible => !kIsWeb && Platform.isAndroid;
 
-  Future<void> _escanear(BuildContext context) async {
-    final code = await Navigator.of(context).push<String>(
-      MaterialPageRoute(builder: (_) => const BarcodeScanScreen()),
+  Future<void> _escanear(BuildContext context) {
+    return Navigator.of(context).push<void>(
+      MaterialPageRoute(
+        builder: (_) => BarcodeScanScreen(onCode: onEscaneoContinuo),
+      ),
     );
-    if (code != null) onSubmitted(code);
   }
 
   @override
   Widget build(BuildContext context) {
     return TextField(
       controller: controller,
+      focusNode: focusNode,
+      autofocus: _esEscritorio,
       onSubmitted: onSubmitted,
+      // Por defecto Enter le saca el foco al campo; en escritorio se lo deja,
+      // para poder escanear un código detrás de otro.
+      onEditingComplete: _esEscritorio ? () {} : null,
       style: GoogleFonts.plusJakartaSans(
         fontSize: 14,
         color: AbakoColors.textDark,
       ),
       decoration: InputDecoration(
-        hintText: 'Buscar producto o escanear código…',
+        hintText: _esEscritorio
+            ? 'Buscar producto o escanear código…  (F2)'
+            : 'Buscar producto o escanear código…',
         hintStyle: GoogleFonts.plusJakartaSans(color: AbakoColors.placeholder),
         prefixIcon: const Icon(
           Icons.search,
@@ -886,6 +1095,7 @@ class _CartBar extends StatelessWidget {
 
 class _TicketPanel extends StatefulWidget {
   const _TicketPanel({
+    super.key,
     required this.cart,
     required this.guardando,
     required this.rounded,
@@ -975,6 +1185,52 @@ class _TicketPanelState extends State<_TicketPanel> {
     });
   }
 
+  /// F12 / Ctrl+Enter / Enter en Monto o Recibido: cobra si ya se puede; si
+  /// no hay método elegido arranca con Efectivo; si falta algo, lleva el foco
+  /// al campo que falta (revisión UX #8).
+  void cobrarAtajo() {
+    if (widget.cart.isEmpty || widget.guardando) return;
+    if (_puedeConfirmar) {
+      _handleConfirmar();
+      return;
+    }
+    if (_pagos.isEmpty) {
+      atajoMetodo('Efectivo');
+      return;
+    }
+    final efectivo = _pagos.where((p) => p.metodo == 'Efectivo');
+    if (efectivo.isNotEmpty &&
+        (efectivo.first.recibido ?? 0) < efectivo.first.monto - 0.005) {
+      _enfocar(efectivo.first.recibidoFocus, efectivo.first.recibidoCtrl);
+    } else {
+      _enfocar(_pagos.last.montoFocus, _pagos.last.montoCtrl);
+    }
+  }
+
+  /// Alt+E / Alt+T / Alt+R: agrega ese método (si no estaba) y enfoca su
+  /// campo — Recibido para Efectivo, Monto para los demás.
+  void atajoMetodo(String metodo) {
+    if (widget.cart.isEmpty) return;
+    if (!_pagos.any((p) => p.metodo == metodo)) _toggleMetodo(metodo);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      final pago = _pagos.firstWhere((p) => p.metodo == metodo);
+      if (metodo == 'Efectivo') {
+        _enfocar(pago.recibidoFocus, pago.recibidoCtrl);
+      } else {
+        _enfocar(pago.montoFocus, pago.montoCtrl);
+      }
+    });
+  }
+
+  void _enfocar(FocusNode node, TextEditingController ctrl) {
+    node.requestFocus();
+    ctrl.selection = TextSelection(
+      baseOffset: 0,
+      extentOffset: ctrl.text.length,
+    );
+  }
+
   Future<void> _handleConfirmar() async {
     final resumen = [
       for (final p in _pagos)
@@ -1003,10 +1259,7 @@ class _TicketPanelState extends State<_TicketPanel> {
 
   @override
   Widget build(BuildContext context) {
-    final ganancia = widget.cart.fold<double>(
-      0,
-      (t, l) => t + l.ganancia,
-    );
+    final ganancia = widget.cart.fold<double>(0, (t, l) => t + l.ganancia);
 
     // El sheet vive dentro de un FractionallySizedBox de alto fijo (no dentro
     // de un Scaffold que se resizee solo), así que si no achicamos nosotros
@@ -1210,6 +1463,7 @@ class _TicketPanelState extends State<_TicketPanel> {
                                 _PagoLineRow(
                                   pago: p,
                                   onQuitar: () => _toggleMetodo(p.metodo),
+                                  onSubmit: _esEscritorio ? cobrarAtajo : null,
                                 ),
                               _totalRow(
                                 'Restante',
@@ -1219,36 +1473,42 @@ class _TicketPanelState extends State<_TicketPanel> {
                               ),
                             ],
                             const SizedBox(height: 16),
-                            FilledButton(
-                              onPressed: !_puedeConfirmar || widget.guardando
-                                  ? null
-                                  : _handleConfirmar,
-                              style: FilledButton.styleFrom(
-                                backgroundColor: AbakoColors.accentGreen,
-                                padding: const EdgeInsets.symmetric(
-                                  vertical: 15,
+                            Tooltip(
+                              message: _esEscritorio
+                                  ? 'F12 · Ctrl + Enter'
+                                  : '',
+                              waitDuration: const Duration(milliseconds: 600),
+                              child: FilledButton(
+                                onPressed: !_puedeConfirmar || widget.guardando
+                                    ? null
+                                    : _handleConfirmar,
+                                style: FilledButton.styleFrom(
+                                  backgroundColor: AbakoColors.accentGreen,
+                                  padding: const EdgeInsets.symmetric(
+                                    vertical: 15,
+                                  ),
+                                  shape: RoundedRectangleBorder(
+                                    borderRadius: BorderRadius.circular(12),
+                                  ),
                                 ),
-                                shape: RoundedRectangleBorder(
-                                  borderRadius: BorderRadius.circular(12),
-                                ),
+                                child: widget.guardando
+                                    ? const SizedBox(
+                                        height: 18,
+                                        width: 18,
+                                        child: CircularProgressIndicator(
+                                          strokeWidth: 2,
+                                          color: Colors.white,
+                                        ),
+                                      )
+                                    : Text(
+                                        'Cobrar ${_fmtMoney(_currentTotal)}',
+                                        style: GoogleFonts.plusJakartaSans(
+                                          fontWeight: FontWeight.w700,
+                                          color: Colors.white,
+                                          fontSize: 15,
+                                        ),
+                                      ),
                               ),
-                              child: widget.guardando
-                                  ? const SizedBox(
-                                      height: 18,
-                                      width: 18,
-                                      child: CircularProgressIndicator(
-                                        strokeWidth: 2,
-                                        color: Colors.white,
-                                      ),
-                                    )
-                                  : Text(
-                                      'Cobrar ${_fmtMoney(_currentTotal)}',
-                                      style: GoogleFonts.plusJakartaSans(
-                                        fontWeight: FontWeight.w700,
-                                        color: Colors.white,
-                                        fontSize: 15,
-                                      ),
-                                    ),
                             ),
                           ],
                         ),
@@ -1387,9 +1647,15 @@ InputDecoration _compactDec({String hint = ''}) => InputDecoration(
 );
 
 class _PagoLineRow extends StatelessWidget {
-  const _PagoLineRow({required this.pago, required this.onQuitar});
+  const _PagoLineRow({
+    required this.pago,
+    required this.onQuitar,
+    this.onSubmit,
+  });
   final _PagoLineState pago;
   final VoidCallback onQuitar;
+  // Enter en Monto o Recibido cobra (escritorio, revisión UX #8).
+  final VoidCallback? onSubmit;
 
   @override
   Widget build(BuildContext context) {
@@ -1444,6 +1710,7 @@ class _PagoLineRow extends StatelessWidget {
                 child: TextField(
                   controller: pago.montoCtrl,
                   focusNode: pago.montoFocus,
+                  onSubmitted: onSubmit == null ? null : (_) => onSubmit!(),
                   keyboardType: const TextInputType.numberWithOptions(
                     decimal: true,
                   ),
@@ -1474,6 +1741,7 @@ class _PagoLineRow extends StatelessWidget {
                   child: TextField(
                     controller: pago.recibidoCtrl,
                     focusNode: pago.recibidoFocus,
+                    onSubmitted: onSubmit == null ? null : (_) => onSubmit!(),
                     keyboardType: const TextInputType.numberWithOptions(
                       decimal: true,
                     ),

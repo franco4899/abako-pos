@@ -2,7 +2,7 @@ import 'dart:io' show Platform;
 
 import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart' show FilteringTextInputFormatter;
+import 'package:flutter/services.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:sqlite3/common.dart' hide Row;
 import 'package:uuid/uuid.dart';
@@ -11,6 +11,7 @@ import '../db.dart';
 import '../theme/abako_colors.dart';
 import '../utils/app_snackbar.dart';
 import '../utils/money_input.dart';
+import '../utils/plataforma.dart';
 import '../utils/product_avatar.dart';
 import '../widgets/barcode_scan_screen.dart';
 import 'ajustes_page.dart' show ajustesUmbralStockDefault;
@@ -123,12 +124,44 @@ class _InventarioPageState extends State<InventarioPage> {
   String? _depositoId;
   double _umbralDefault = 0;
 
+  // Atajo Ctrl+N (revisión UX #8): al mostrarse la sección se le da el foco
+  // a este nodo, así las teclas pasan por _onKey.
+  final _focus = FocusNode(debugLabel: 'inventario');
+  bool _visible = false;
+  bool _isDesktop = false;
+
   @override
   void initState() {
     super.initState();
     _searchController.addListener(() => setState(() {}));
     _loadDepositoId();
     _loadUmbralDefault();
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final visible = TickerMode.valuesOf(context).enabled;
+    if (esEscritorio && visible && !_visible) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted && !_focus.hasFocus) _focus.requestFocus();
+      });
+    }
+    _visible = visible;
+  }
+
+  KeyEventResult _onKey(FocusNode node, KeyEvent event) {
+    if (!esEscritorio || event is! KeyDownEvent) return KeyEventResult.ignored;
+    if (HardwareKeyboard.instance.isControlPressed &&
+        event.logicalKey == LogicalKeyboardKey.keyN) {
+      // Con el formulario ya abierto no se pisa lo que se está cargando.
+      if (_scaffoldKey.currentState?.isEndDrawerOpen ?? false) {
+        return KeyEventResult.handled;
+      }
+      _openForm(_isDesktop);
+      return KeyEventResult.handled;
+    }
+    return KeyEventResult.ignored;
   }
 
   Future<void> _loadDepositoId() async {
@@ -147,6 +180,7 @@ class _InventarioPageState extends State<InventarioPage> {
   @override
   void dispose() {
     _searchController.dispose();
+    _focus.dispose();
     super.dispose();
   }
 
@@ -273,9 +307,13 @@ class _InventarioPageState extends State<InventarioPage> {
 
   @override
   Widget build(BuildContext context) {
-    return LayoutBuilder(
+    return Focus(
+      focusNode: _focus,
+      onKeyEvent: _onKey,
+      child: LayoutBuilder(
       builder: (context, constraints) {
         final isDesktop = constraints.maxWidth >= 900;
+        _isDesktop = isDesktop;
         return StreamBuilder<ResultSet>(
           stream: db.watch(_productosQuery),
           builder: (context, snapshot) {
@@ -353,7 +391,7 @@ class _InventarioPageState extends State<InventarioPage> {
           },
         );
       },
-    );
+    ));
   }
 }
 
@@ -427,7 +465,10 @@ class _DesktopInventario extends StatelessWidget {
                 ),
                 const OrdenesCompraButton(),
                 const SizedBox(width: 10),
-                FilledButton.icon(
+                Tooltip(
+                  message: 'Ctrl + N',
+                  waitDuration: const Duration(milliseconds: 600),
+                  child: FilledButton.icon(
                   onPressed: onNew,
                   style: FilledButton.styleFrom(
                     backgroundColor: AbakoColors.accentGreen,
@@ -437,6 +478,7 @@ class _DesktopInventario extends StatelessWidget {
                   icon: const Icon(Icons.add, size: 18),
                   label: Text('Agregar producto',
                       style: GoogleFonts.plusJakartaSans(fontWeight: FontWeight.w700)),
+                ),
                 ),
               ],
             ),

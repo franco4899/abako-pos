@@ -351,7 +351,7 @@ class _CajaPageState extends State<CajaPage> {
                             (movsSnap.data
                                       ?.map(MovimientoCaja.fromRow)
                                       .toList() ??
-                                  const [])
+                                  <MovimientoCaja>[])
                               ..sort(
                                 (a, b) => b.creadoEn.compareTo(a.creadoEn),
                               );

@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:sqlite3/common.dart' hide Row;
 import 'package:supabase_flutter/supabase_flutter.dart' as sb;
@@ -12,7 +13,9 @@ import '../screens/inventario_page.dart';
 import '../screens/reportes_page.dart';
 import '../screens/venta_page.dart';
 import '../theme/abako_colors.dart';
+import '../utils/plataforma.dart';
 import '../widgets/abako_logo.dart';
+import '../widgets/atajos_dialog.dart';
 
 class _NavItem {
   const _NavItem(this.label, this.icon, this.iconFilled, this.builder);
@@ -22,21 +25,37 @@ class _NavItem {
   final WidgetBuilder builder;
 }
 
+// Sin `const` a propósito: así cada cambio de sección vuelve a correr el
+// build de las páginas vivas en el IndexedStack (con su estado intacto) y se
+// recalculan los rangos que dependen de DateTime.now() — "hoy" en Inicio, el
+// período de Reportes — si la app quedó abierta pasada la medianoche.
+// ignore_for_file: prefer_const_constructors
 final _navItems = <_NavItem>[
   _NavItem('Inicio', Icons.home_outlined, Icons.home,
-      (_) => const InicioPage()),
+      (_) => InicioPage()),
   _NavItem('Punto de venta', Icons.shopping_bag_outlined, Icons.shopping_bag,
-      (_) => const VentaPage()),
+      (_) => VentaPage()),
   _NavItem('Caja', Icons.account_balance_wallet_outlined, Icons.account_balance_wallet,
-      (_) => const CajaPage()),
+      (_) => CajaPage()),
   _NavItem('Inventario', Icons.inventory_2_outlined, Icons.inventory_2,
-      (_) => const InventarioPage()),
+      (_) => InventarioPage()),
   _NavItem('Reportes', Icons.bar_chart_outlined, Icons.bar_chart,
-      (_) => const ReportesPage()),
+      (_) => ReportesPage()),
   _NavItem('Clientes', Icons.people_alt_outlined, Icons.people_alt,
-      (_) => const ClientesPage()),
+      (_) => ClientesPage()),
   _NavItem('Ajustes', Icons.settings_outlined, Icons.settings,
-      (_) => const AjustesPage()),
+      (_) => AjustesPage()),
+];
+
+// Ctrl + 1…7, en el orden de _navItems (fila de números y teclado numérico).
+const _teclasSeccion = [
+  [LogicalKeyboardKey.digit1, LogicalKeyboardKey.numpad1],
+  [LogicalKeyboardKey.digit2, LogicalKeyboardKey.numpad2],
+  [LogicalKeyboardKey.digit3, LogicalKeyboardKey.numpad3],
+  [LogicalKeyboardKey.digit4, LogicalKeyboardKey.numpad4],
+  [LogicalKeyboardKey.digit5, LogicalKeyboardKey.numpad5],
+  [LogicalKeyboardKey.digit6, LogicalKeyboardKey.numpad6],
+  [LogicalKeyboardKey.digit7, LogicalKeyboardKey.numpad7],
 ];
 
 /// Shell de navegación persistente del diseño Abako: sidebar en escritorio,
@@ -51,24 +70,100 @@ class AppShell extends StatefulWidget {
 class _AppShellState extends State<AppShell> {
   int _index = 0;
 
+  // Las páginas ya visitadas quedan vivas en el IndexedStack para no perder
+  // su estado al cambiar de sección (el carrito de VentaPage, sobre todo —
+  // revisión UX #1). Se construyen recién la primera vez que se abren.
+  final Set<int> _visitadas = {0};
+
+  // Mantiene el estado si la ventana cruza el corte escritorio/móvil (el
+  // stack cambia de lugar en el árbol entre el Row y el body directo).
+  final _stackKey = GlobalKey();
+
+  // Raíz de los atajos globales (#8): las teclas suben desde el foco, así que
+  // el foco tiene que quedar siempre adentro de este nodo.
+  final _shellFocus = FocusNode(debugLabel: 'shell');
+
+  @override
+  void dispose() {
+    _shellFocus.dispose();
+    super.dispose();
+  }
+
+  void _select(int i) {
+    setState(() {
+      _index = i;
+      _visitadas.add(i);
+    });
+    if (!esEscritorio) return;
+    // ExcludeFocus le saca el foco a la sección que se oculta y queda fuera
+    // del shell. Las secciones que manejan su propio foco (Vender,
+    // Inventario) lo piden después, en el mismo frame.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted && !_shellFocus.hasFocus) _shellFocus.requestFocus();
+    });
+  }
+
+  KeyEventResult _onKey(FocusNode node, KeyEvent event) {
+    if (!esEscritorio || event is! KeyDownEvent) return KeyEventResult.ignored;
+    final key = event.logicalKey;
+    if (key == LogicalKeyboardKey.f1) {
+      mostrarAtajos(context);
+      return KeyEventResult.handled;
+    }
+    if (HardwareKeyboard.instance.isControlPressed) {
+      final i = _teclasSeccion.indexWhere((teclas) => teclas.contains(key));
+      if (i >= 0 && i < _navItems.length) {
+        _select(i);
+        return KeyEventResult.handled;
+      }
+    }
+    return KeyEventResult.ignored;
+  }
+
+  Widget _pages(BuildContext context) {
+    return IndexedStack(
+      key: _stackKey,
+      index: _index,
+      children: [
+        for (var i = 0; i < _navItems.length; i++)
+          // Las páginas ocultas no toman foco (el lector USB tipea donde esté
+          // el foco) ni corren animaciones.
+          ExcludeFocus(
+            excluding: i != _index,
+            child: TickerMode(
+              enabled: i == _index,
+              child: _visitadas.contains(i)
+                  ? _navItems[i].builder(context)
+                  : const SizedBox.shrink(),
+            ),
+          ),
+      ],
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     return LayoutBuilder(
       builder: (context, constraints) {
         final isDesktop = constraints.maxWidth >= 900;
-        return Scaffold(
-          backgroundColor: AbakoColors.creamOuter,
-          body: isDesktop
-              ? Row(
-                  children: [
-                    _Sidebar(index: _index, onSelect: (i) => setState(() => _index = i)),
-                    Expanded(child: _navItems[_index].builder(context)),
-                  ],
-                )
-              : _navItems[_index].builder(context),
-          bottomNavigationBar: isDesktop
-              ? null
-              : _BottomNav(index: _index, onSelect: (i) => setState(() => _index = i)),
+        return Focus(
+          focusNode: _shellFocus,
+          autofocus: esEscritorio,
+          onKeyEvent: _onKey,
+          child: Scaffold(
+            backgroundColor: AbakoColors.creamOuter,
+            body: isDesktop
+                ? Row(
+                    children: [
+                      _Sidebar(index: _index, onSelect: _select),
+                      Expanded(child: _pages(context)),
+                    ],
+                  )
+                : _pages(context),
+            bottomNavigationBar: isDesktop
+                ? null
+                : _BottomNav(index: _index, onSelect: _select),
+          ),
         );
       },
     );
@@ -192,7 +287,10 @@ class _Sidebar extends StatelessWidget {
     final selected = i == index;
     return Padding(
       padding: const EdgeInsets.only(bottom: 4),
-      child: Material(
+      child: Tooltip(
+        message: 'Ctrl + ${i + 1}',
+        waitDuration: const Duration(milliseconds: 600),
+        child: Material(
         color: selected ? AbakoColors.statusOkBg : Colors.transparent,
         borderRadius: BorderRadius.circular(11),
         child: InkWell(
@@ -219,6 +317,7 @@ class _Sidebar extends StatelessWidget {
               ],
             ),
           ),
+        ),
         ),
       ),
     );
