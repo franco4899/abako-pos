@@ -16,6 +16,8 @@ import '../utils/plataforma.dart';
 import '../utils/product_avatar.dart';
 import '../widgets/barcode_scan_screen.dart';
 import 'ajustes_page.dart' show ajustesUmbralStockDefault;
+import 'control_stock/control_stock_datos.dart' show usuarioActual;
+import 'control_stock/control_stock_vista.dart';
 import 'ordenes_compra_page.dart';
 
 const _uuid = Uuid();
@@ -121,6 +123,12 @@ class _InventarioPageState extends State<InventarioPage> {
   String _statusFilter = 'todos';
   _Producto? _editingProduct;
   bool _isNew = false;
+
+  // 0 = Productos, 1 = Control de stock. "Ajustar stock" del formulario
+  // abre Control de stock con ese producto elegido.
+  int _pestana = 0;
+  String? _ajustarId;
+  int _pedidoAjuste = 0;
 
   String? _depositoId;
   double _umbralDefault = 0;
@@ -230,35 +238,33 @@ class _InventarioPageState extends State<InventarioPage> {
         if (stock != 0) {
           await tx.execute(
             '''INSERT INTO movimientos_stock
-               (id, producto_id, deposito_id, cantidad, motivo, venta_id, creado_en)
-               VALUES (?, ?, ?, ?, 'ajuste', NULL, ?)''',
-            [_uuid.v4(), id, depositoId, stock, ahora],
+               (id, producto_id, deposito_id, cantidad, motivo, causa, creado_por, creado_en)
+               VALUES (?, ?, ?, ?, 'ajuste', 'stock_inicial', ?, ?)''',
+            [_uuid.v4(), id, depositoId, stock, usuarioActual, ahora],
           );
         }
       });
     } else {
+      // El stock de un producto que ya existe no se cambia acá: solo con
+      // ventas, compras y ajustes registrados en Control de stock (con
+      // motivo y autor). Antes esto generaba ajustes sin explicación.
       final p = _editingProduct!;
-      final delta = stock - p.stockActual;
-      if (delta != 0 && depositoId == null) {
-        throw Exception('No hay ningún depósito configurado todavía.');
-      }
-      await db.writeTransaction((tx) async {
-        await tx.execute(
-          '''UPDATE productos
-             SET nombre=?, sku=?, precio=?, costo=?, categoria=?, stock_minimo=?
-             WHERE id=?''',
-          [nombre, sku, precio, costo, categoria, stockMin, p.id],
-        );
-        if (delta != 0) {
-          await tx.execute(
-            '''INSERT INTO movimientos_stock
-               (id, producto_id, deposito_id, cantidad, motivo, venta_id, creado_en)
-               VALUES (?, ?, ?, ?, 'ajuste', NULL, ?)''',
-            [_uuid.v4(), p.id, depositoId, delta, ahora],
-          );
-        }
-      });
+      await db.execute(
+        '''UPDATE productos
+           SET nombre=?, sku=?, precio=?, costo=?, categoria=?, stock_minimo=?
+           WHERE id=?''',
+        [nombre, sku, precio, costo, categoria, stockMin, p.id],
+      );
     }
+  }
+
+  void _ajustarStock(_Producto p) {
+    Navigator.of(context).pop();
+    setState(() {
+      _pestana = 1;
+      _ajustarId = p.id;
+      _pedidoAjuste++;
+    });
   }
 
   void _openForm(bool isDesktop, {_Producto? producto}) {
@@ -312,6 +318,8 @@ class _InventarioPageState extends State<InventarioPage> {
       initialStock: _editingProduct?.stockActual ?? 0,
       onSave: _guardar,
       onEliminar: _editingProduct == null ? null : () => _eliminarProducto(_editingProduct!),
+      onAjustarStock:
+          _editingProduct == null ? null : () => _ajustarStock(_editingProduct!),
     );
   }
 
@@ -371,8 +379,17 @@ class _InventarioPageState extends State<InventarioPage> {
               endDrawer: isDesktop
                   ? SizedBox(width: 420, child: Drawer(child: _buildFormPanel(rounded: false)))
                   : null,
-              body: isDesktop
+              body: _pestana == 1
+                  ? _ControlEnInventario(
+                      isDesktop: isDesktop,
+                      totalCount: productos.length,
+                      pestanas: _pestanas(sobreVerde: !isDesktop),
+                      productoInicial: _ajustarId,
+                      pedido: _pedidoAjuste,
+                    )
+                  : isDesktop
                   ? _DesktopInventario(
+                      pestanas: _pestanas(sobreVerde: false),
                       productos: filtered,
                       categories: categories,
                       categoryFilter: _categoryFilter,
@@ -391,6 +408,7 @@ class _InventarioPageState extends State<InventarioPage> {
                       onEdit: (p) => _openForm(true, producto: p),
                     )
                   : _MobileInventario(
+                      pestanas: _pestanas(sobreVerde: true),
                       productos: filtered,
                       categories: categories,
                       categoryFilter: _categoryFilter,
@@ -409,6 +427,157 @@ class _InventarioPageState extends State<InventarioPage> {
       },
     ));
   }
+
+  Widget _pestanas({required bool sobreVerde}) => _Pestanas(
+        actual: _pestana,
+        sobreVerde: sobreVerde,
+        onCambiar: (i) => setState(() => _pestana = i),
+      );
+}
+
+/// Productos | Control de stock.
+class _Pestanas extends StatelessWidget {
+  const _Pestanas({
+    required this.actual,
+    required this.sobreVerde,
+    required this.onCambiar,
+  });
+  final int actual;
+  final bool sobreVerde;
+  final ValueChanged<int> onCambiar;
+
+  @override
+  Widget build(BuildContext context) {
+    final activo = sobreVerde ? AbakoColors.creamText : AbakoColors.statusOkText;
+    final inactivo =
+        sobreVerde ? AbakoColors.onPanelMuted : AbakoColors.textMuted;
+    final linea = sobreVerde ? AbakoColors.logoGreen : AbakoColors.accentGreen;
+    Widget pestana(int i, String label) {
+      final sel = actual == i;
+      return Semantics(
+        selected: sel,
+        button: true,
+        child: InkWell(
+          onTap: () => onCambiar(i),
+          child: Container(
+            height: 44,
+            padding: const EdgeInsets.symmetric(horizontal: 16),
+            alignment: Alignment.center,
+            decoration: BoxDecoration(
+              border: Border(
+                bottom: BorderSide(
+                  color: sel ? linea : Colors.transparent,
+                  width: 3,
+                ),
+              ),
+            ),
+            child: Text(label,
+                style: GoogleFonts.plusJakartaSans(
+                    fontSize: 14.5,
+                    fontWeight: sel ? FontWeight.w700 : FontWeight.w600,
+                    color: sel ? activo : inactivo)),
+          ),
+        ),
+      );
+    }
+
+    return Container(
+      decoration: BoxDecoration(
+        border: sobreVerde
+            ? null
+            : const Border(
+                bottom: BorderSide(color: AbakoColors.inputBorder, width: 1.5)),
+      ),
+      child: Row(
+        children: [pestana(0, 'Productos'), pestana(1, 'Control de stock')],
+      ),
+    );
+  }
+}
+
+/// La pestaña Control de stock con el mismo encabezado de Inventario.
+class _ControlEnInventario extends StatelessWidget {
+  const _ControlEnInventario({
+    required this.isDesktop,
+    required this.totalCount,
+    required this.pestanas,
+    required this.productoInicial,
+    required this.pedido,
+  });
+  final bool isDesktop;
+  final int totalCount;
+  final Widget pestanas;
+  final String? productoInicial;
+  final int pedido;
+
+  @override
+  Widget build(BuildContext context) {
+    final vista = Expanded(
+      child: ControlStockVista(productoInicial: productoInicial, pedido: pedido),
+    );
+    if (!isDesktop) {
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Container(
+            color: AbakoColors.panelGreen,
+            padding: EdgeInsets.fromLTRB(
+                20, MediaQuery.of(context).padding.top + 14, 20, 0),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Text('Inventario',
+                    style: GoogleFonts.bricolageGrotesque(
+                        fontWeight: FontWeight.w600,
+                        fontSize: 21,
+                        color: AbakoColors.creamText)),
+                const SizedBox(height: 6),
+                pestanas,
+              ],
+            ),
+          ),
+          vista,
+        ],
+      );
+    }
+    return SafeArea(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(32, 28, 32, 0),
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.end,
+              children: [
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text('Inventario',
+                          style: GoogleFonts.bricolageGrotesque(
+                              fontWeight: FontWeight.w600,
+                              fontSize: 27,
+                              color: AbakoColors.textDark)),
+                      const SizedBox(height: 3),
+                      Text('$totalCount productos',
+                          style: GoogleFonts.plusJakartaSans(
+                              fontSize: 14, color: AbakoColors.textFaint)),
+                    ],
+                  ),
+                ),
+                const OrdenesCompraButton(),
+              ],
+            ),
+          ),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(32, 14, 32, 0),
+            child: pestanas,
+          ),
+          vista,
+        ],
+      ),
+    );
+  }
 }
 
 // ---------------------------------------------------------------------------
@@ -417,6 +586,7 @@ class _InventarioPageState extends State<InventarioPage> {
 
 class _DesktopInventario extends StatelessWidget {
   const _DesktopInventario({
+    required this.pestanas,
     required this.productos,
     required this.categories,
     required this.categoryFilter,
@@ -435,6 +605,7 @@ class _DesktopInventario extends StatelessWidget {
     required this.onEdit,
   });
 
+  final Widget pestanas;
   final List<_Producto> productos;
   final List<String> categories;
   final String categoryFilter;
@@ -498,6 +669,10 @@ class _DesktopInventario extends StatelessWidget {
                 ),
               ],
             ),
+          ),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(32, 14, 32, 0),
+            child: pestanas,
           ),
           Padding(
             padding: const EdgeInsets.fromLTRB(32, 20, 32, 0),
@@ -911,6 +1086,7 @@ class _ProductRowDesktop extends StatelessWidget {
 
 class _MobileInventario extends StatelessWidget {
   const _MobileInventario({
+    required this.pestanas,
     required this.productos,
     required this.categories,
     required this.categoryFilter,
@@ -924,6 +1100,7 @@ class _MobileInventario extends StatelessWidget {
     required this.onEdit,
   });
 
+  final Widget pestanas;
   final List<_Producto> productos;
   final List<String> categories;
   final String categoryFilter;
@@ -945,7 +1122,7 @@ class _MobileInventario extends StatelessWidget {
           children: [
             Container(
               color: AbakoColors.panelGreen,
-              padding: EdgeInsets.fromLTRB(20, MediaQuery.of(context).padding.top + 14, 20, 18),
+              padding: EdgeInsets.fromLTRB(20, MediaQuery.of(context).padding.top + 14, 20, 0),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
@@ -977,6 +1154,8 @@ class _MobileInventario extends StatelessWidget {
                   ),
                   const SizedBox(height: 16),
                   _SearchField(controller: searchController),
+                  const SizedBox(height: 6),
+                  pestanas,
                 ],
               ),
             ),
@@ -1146,6 +1325,7 @@ class _ProductForm extends StatefulWidget {
     required this.initialStock,
     required this.onSave,
     this.onEliminar,
+    this.onAjustarStock,
   });
 
   final String title;
@@ -1168,6 +1348,9 @@ class _ProductForm extends StatefulWidget {
     required double stock,
   }) onSave;
   final Future<void> Function()? onEliminar;
+  // null al crear un producto: ahí se carga el stock inicial en el
+  // formulario. Al editar, el stock solo se cambia desde Control de stock.
+  final VoidCallback? onAjustarStock;
 
   @override
   State<_ProductForm> createState() => _ProductFormState();
@@ -1428,7 +1611,11 @@ class _ProductFormState extends State<_ProductForm> {
                     decoration: _dec('0'),
                   ),
                   const SizedBox(height: 16),
-                  _label('Existencias actuales'),
+                  if (widget.onAjustarStock != null) ...[
+                    _label('Stock actual'),
+                    _stockBloqueado(),
+                  ] else ...[
+                  _label('Stock inicial'),
                   Container(
                     padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
                     decoration: BoxDecoration(
@@ -1454,6 +1641,7 @@ class _ProductFormState extends State<_ProductForm> {
                       ],
                     ),
                   ),
+                  ],
                   if (_error != null) ...[
                     const SizedBox(height: 12),
                     Text(_error!, style: GoogleFonts.plusJakartaSans(fontSize: 13, color: Colors.red.shade700)),
@@ -1499,6 +1687,56 @@ class _ProductFormState extends State<_ProductForm> {
           ),
         ],
       ),
+    );
+  }
+
+  Widget _stockBloqueado() {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Container(
+          padding: const EdgeInsets.all(14),
+          decoration: BoxDecoration(
+            color: AbakoColors.surfaceMuted,
+            borderRadius: BorderRadius.circular(12),
+          ),
+          child: Row(
+            children: [
+              const Icon(Icons.lock_outline, size: 20, color: AbakoColors.textMuted),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text('${_fmtQty(widget.initialStock)} unidades',
+                        style: GoogleFonts.bricolageGrotesque(
+                            fontWeight: FontWeight.w700,
+                            fontSize: 22,
+                            color: AbakoColors.textDark)),
+                    Text(
+                        'Cambia solo con ventas, compras y ajustes registrados',
+                        style: GoogleFonts.plusJakartaSans(
+                            fontSize: 12.5, color: AbakoColors.textFaint)),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ),
+        const SizedBox(height: 10),
+        OutlinedButton.icon(
+          onPressed: widget.onAjustarStock,
+          style: OutlinedButton.styleFrom(
+            foregroundColor: AbakoColors.statusOkText,
+            side: const BorderSide(color: AbakoColors.accentGreen, width: 1.5),
+            minimumSize: const Size(0, 42),
+            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+          ),
+          icon: const Icon(Icons.tune, size: 18),
+          label: Text('Ajustar stock',
+              style: GoogleFonts.plusJakartaSans(fontWeight: FontWeight.w700)),
+        ),
+      ],
     );
   }
 

@@ -21,3 +21,31 @@ Color colorOf(String nombre) {
   final palette = AbakoColors.productAvatarPalette;
   return palette[nombre.hashCode.abs() % palette.length];
 }
+
+/// Cuadradito con las iniciales y el color del producto.
+class ProductAvatar extends StatelessWidget {
+  const ProductAvatar({super.key, required this.nombre, this.size = 40});
+  final String nombre;
+  final double size;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      width: size,
+      height: size,
+      alignment: Alignment.center,
+      decoration: BoxDecoration(
+        color: colorOf(nombre),
+        borderRadius: BorderRadius.circular(size * 0.27),
+      ),
+      child: Text(
+        monoOf(nombre),
+        style: TextStyle(
+          color: Colors.white,
+          fontWeight: FontWeight.w700,
+          fontSize: size * 0.36,
+        ),
+      ),
+    );
+  }
+}

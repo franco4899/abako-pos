@@ -21,6 +21,11 @@ const schema = Schema([
     Column.text('motivo'),
     Column.text('venta_id'),
     Column.text('orden_id'),
+    // Control de stock (migración 15): detalle de los ajustes.
+    Column.text('causa'),
+    Column.text('nota'),
+    Column.text('creado_por'),
+    Column.text('conteo_id'),
     Column.text('creado_en'),
   ]),
   Table('ventas', [
@@ -96,5 +101,22 @@ const schema = Schema([
     Column.text('cantidad'),
     Column.text('costo_unitario'),
     Column.text('creado_en'),
+  ]),
+  Table('conteos_stock', [
+    Column.text('deposito_id'),
+    Column.text('categoria'),
+    Column.text('estado'),
+    Column.text('creado_por'),
+    Column.text('creado_en'),
+    Column.text('cerrado_por'),
+    Column.text('cerrado_en'),
+  ]),
+  Table('conteo_items', [
+    Column.text('conteo_id'),
+    Column.text('producto_id'),
+    Column.text('cantidad'),
+    Column.text('stock_sistema'),
+    Column.text('contado_por'),
+    Column.text('contado_en'),
   ]),
 ]);

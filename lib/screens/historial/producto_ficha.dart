@@ -9,12 +9,14 @@ import '../../theme/abako_colors.dart';
 import '../../utils/formato.dart';
 import '../../utils/plataforma.dart';
 import '../../utils/product_avatar.dart';
+import '../control_stock/control_stock_datos.dart' show etiquetaCausa;
 import 'historial_comun.dart';
 
 const _qProducto =
     'SELECT id, nombre, categoria, precio, costo, stock_minimo, activo FROM productos WHERE id = ?';
 const _qMovimientos = '''
 SELECT m.id, m.cantidad, m.motivo, m.venta_id, m.creado_en, v.total, v.estado, o.proveedor,
+       m.causa, m.nota, m.creado_por,
        (SELECT group_concat(metodo, '|') FROM pagos_venta WHERE venta_id = m.venta_id) AS metodos
 FROM movimientos_stock m
 LEFT JOIN ventas v ON v.id = m.venta_id
@@ -35,6 +37,9 @@ class _Mov {
     this.ventaEstado,
     this.proveedor,
     this.metodo,
+    this.causa,
+    this.nota,
+    this.creadoPor,
   });
   final double cantidad;
   final String motivo;
@@ -44,6 +49,9 @@ class _Mov {
   final String? ventaEstado;
   final String? proveedor;
   final String? metodo;
+  final String? causa;
+  final String? nota;
+  final String? creadoPor;
   double stockDespues = 0;
   bool esPrimero = false;
 
@@ -60,6 +68,9 @@ class _Mov {
       metodo: metodos == null || metodos.isEmpty
           ? null
           : (metodos.length == 1 ? metodos.first : 'Mixto'),
+      causa: r['causa'] as String?,
+      nota: r['nota'] as String?,
+      creadoPor: r['creado_por'] as String?,
     );
   }
 
@@ -95,7 +106,14 @@ class _Mov {
         (proveedor ?? '').trim().isEmpty
             ? 'Orden de compra recibida'
             : 'Orden de compra · ${proveedor!.trim()}',
-      'ajuste' => esPrimero ? 'Stock inicial' : 'Ajuste manual',
+      // Los ajustes viejos (antes de Control de stock) no tienen causa.
+      'ajuste' when causa == null =>
+        esPrimero ? 'Stock inicial' : 'Ajuste manual',
+      'ajuste' => [
+        etiquetaCausa(causa),
+        if (nota?.isNotEmpty ?? false) nota!,
+        if (creadoPor != null) creadoPor!.split('@').first,
+      ].join(' · '),
       'devolucion' => 'Devolución',
       _ => '',
     };
