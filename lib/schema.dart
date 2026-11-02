@@ -12,6 +12,9 @@ const schema = Schema([
     Column.text('categoria'),
     Column.text('stock_minimo'),
     Column.text('activo'),
+    // Vencimientos (migración 16).
+    Column.text('controla_vencimiento'),
+    Column.text('aviso_vencimiento_dias'),
     Column.text('creado_en'),
   ]),
   Table('movimientos_stock', [
@@ -110,6 +113,16 @@ const schema = Schema([
     Column.text('creado_en'),
     Column.text('cerrado_por'),
     Column.text('cerrado_en'),
+  ]),
+  Table('lotes_vencimiento', [
+    Column.text('producto_id'),
+    Column.text('deposito_id'),
+    Column.text('cantidad'),
+    Column.text('vence_en'),
+    Column.text('origen'),
+    Column.text('orden_id'),
+    Column.text('creado_por'),
+    Column.text('creado_en'),
   ]),
   Table('conteo_items', [
     Column.text('conteo_id'),

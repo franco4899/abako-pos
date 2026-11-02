@@ -9,6 +9,7 @@ import '../db.dart';
 import '../theme/abako_colors.dart';
 import '../utils/app_snackbar.dart';
 import '../utils/product_avatar.dart';
+import 'vencimientos/vencimientos_datos.dart';
 
 const _uuid = Uuid();
 
@@ -959,7 +960,30 @@ class OrdenDetallePage extends StatefulWidget {
 class _OrdenDetallePageState extends State<OrdenDetallePage> {
   bool _guardando = false;
 
+  /// Para los productos que controlan vencimiento, pide la fecha de lo que
+  /// llegó (un lote por renglón). null = se canceló la recepción.
+  Future<Map<String, DateTime>?> _pedirVencimientos(List<_Item> items) async {
+    if (items.isEmpty) return const {};
+    final ids = items.map((i) => i.productoId).toSet().toList();
+    final rows = await db.getAll(
+      '''SELECT id, nombre FROM productos
+         WHERE id IN (${List.filled(ids.length, '?').join(',')})
+           AND COALESCE(controla_vencimiento, 'false') IN ('true', '1', 't')''',
+      ids,
+    );
+    if (rows.isEmpty) return const {};
+    final nombres = {for (final r in rows) r['id'] as String: r['nombre'] as String};
+    final conVence = items.where((i) => nombres.containsKey(i.productoId)).toList();
+    if (!mounted) return null;
+    return showDialog<Map<String, DateTime>>(
+      context: context,
+      builder: (_) => _FechasVencimientoDialog(items: conVence, nombres: nombres),
+    );
+  }
+
   Future<void> _marcarRecibida(_Orden orden, List<_Item> items) async {
+    final fechas = await _pedirVencimientos(items);
+    if (fechas == null || !mounted) return;
     setState(() => _guardando = true);
     try {
       final depositoRows = await db.getAll(
@@ -986,6 +1010,21 @@ class _OrdenDetallePageState extends State<OrdenDetallePage> {
               ahora,
             ],
           );
+          final vence = fechas[it.id];
+          if (vence != null) {
+            await tx.execute(
+              sqlInsertLote,
+              paramsLote(
+                productoId: it.productoId,
+                depositoId: depositoId,
+                cantidad: it.cantidad,
+                venceEn: vence,
+                origen: 'compra',
+                ordenId: orden.id,
+                ahora: ahora,
+              ),
+            );
+          }
         }
         await tx.execute(
           "UPDATE ordenes_compra SET estado='recibida', recibida_en=?, recibida_por=? WHERE id=?",
@@ -1409,6 +1448,149 @@ class _Card extends StatelessWidget {
         borderRadius: BorderRadius.circular(14),
       ),
       child: child,
+    );
+  }
+}
+
+/// Al recibir una orden: la fecha de vencimiento de cada renglón cuyo
+/// producto controla vencimiento. Se puede dejar alguna sin fecha (por
+/// ejemplo si no está a mano): ese stock queda "sin fecha cargada".
+class _FechasVencimientoDialog extends StatefulWidget {
+  const _FechasVencimientoDialog({required this.items, required this.nombres});
+  final List<_Item> items;
+  final Map<String, String> nombres;
+
+  @override
+  State<_FechasVencimientoDialog> createState() =>
+      _FechasVencimientoDialogState();
+}
+
+class _FechasVencimientoDialogState extends State<_FechasVencimientoDialog> {
+  final Map<String, DateTime> _fechas = {};
+
+  String _fmt(DateTime d) =>
+      '${d.day.toString().padLeft(2, '0')}/${d.month.toString().padLeft(2, '0')}/${d.year}';
+
+  Future<void> _elegir(_Item it) async {
+    final hoy = DateTime.now();
+    final f = await showDatePicker(
+      context: context,
+      initialDate: _fechas[it.id] ?? DateTime(hoy.year, hoy.month + 3, hoy.day),
+      firstDate: DateTime(hoy.year - 1),
+      lastDate: DateTime(hoy.year + 6),
+      helpText: 'Vence el',
+    );
+    if (f != null) setState(() => _fechas[it.id] = f);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final faltan = widget.items.where((i) => !_fechas.containsKey(i.id)).length;
+    return AlertDialog(
+      backgroundColor: Colors.white,
+      title: Text(
+        'Fechas de vencimiento',
+        style: GoogleFonts.bricolageGrotesque(
+          fontWeight: FontWeight.w600,
+          fontSize: 19,
+          color: AbakoColors.textDark,
+        ),
+      ),
+      content: SizedBox(
+        width: 420,
+        child: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Text(
+                'Estos productos vencen. Cargá la fecha que dice el paquete '
+                'para que te avise antes.',
+                style: GoogleFonts.plusJakartaSans(
+                  fontSize: 13,
+                  color: AbakoColors.textFaint,
+                ),
+              ),
+              const SizedBox(height: 12),
+              for (final it in widget.items)
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 10),
+                  child: Row(
+                    children: [
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              widget.nombres[it.productoId] ?? '',
+                              style: GoogleFonts.plusJakartaSans(
+                                fontSize: 14,
+                                fontWeight: FontWeight.w600,
+                                color: AbakoColors.textDark,
+                              ),
+                            ),
+                            Text(
+                              '${it.cantidad == it.cantidad.roundToDouble() ? it.cantidad.round() : it.cantidad} unidades',
+                              style: GoogleFonts.plusJakartaSans(
+                                fontSize: 12.5,
+                                color: AbakoColors.textFaint,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      const SizedBox(width: 10),
+                      OutlinedButton.icon(
+                        onPressed: () => _elegir(it),
+                        style: OutlinedButton.styleFrom(
+                          minimumSize: const Size(0, 44),
+                          foregroundColor: AbakoColors.textDark,
+                          side: BorderSide(
+                            color: _fechas.containsKey(it.id)
+                                ? AbakoColors.accentGreen
+                                : AbakoColors.inputBorder,
+                            width: 1.5,
+                          ),
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(10),
+                          ),
+                        ),
+                        icon: const Icon(Icons.calendar_today_outlined, size: 16),
+                        label: Text(
+                          _fechas.containsKey(it.id)
+                              ? _fmt(_fechas[it.id]!)
+                              : 'Vence el…',
+                          style: GoogleFonts.plusJakartaSans(fontSize: 13.5),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              if (faltan > 0)
+                Text(
+                  faltan == widget.items.length
+                      ? 'Si no tenés las fechas ahora, podés recibir igual y cargarlas después en Editar producto.'
+                      : '$faltan sin fecha: ese stock queda sin fecha cargada.',
+                  style: GoogleFonts.plusJakartaSans(
+                    fontSize: 12.5,
+                    color: AbakoColors.statusBajoText,
+                  ),
+                ),
+            ],
+          ),
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(context),
+          child: const Text('Cancelar'),
+        ),
+        FilledButton(
+          onPressed: () => Navigator.pop(context, Map.of(_fechas)),
+          style: FilledButton.styleFrom(backgroundColor: AbakoColors.accentGreen),
+          child: const Text('Recibir orden'),
+        ),
+      ],
     );
   }
 }

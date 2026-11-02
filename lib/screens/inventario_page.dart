@@ -10,6 +10,7 @@ import 'package:uuid/uuid.dart';
 import '../db.dart';
 import '../theme/abako_colors.dart';
 import '../utils/app_snackbar.dart';
+import '../utils/formato.dart';
 import '../utils/money_input.dart';
 import '../shell/navegacion.dart';
 import '../utils/plataforma.dart';
@@ -18,6 +19,8 @@ import '../widgets/barcode_scan_screen.dart';
 import 'ajustes_page.dart' show ajustesUmbralStockDefault;
 import 'control_stock/control_stock_datos.dart' show usuarioActual;
 import 'control_stock/control_stock_vista.dart';
+import 'vencimientos/vencimientos_datos.dart';
+import 'vencimientos/vencimientos_page.dart';
 import 'ordenes_compra_page.dart';
 
 const _uuid = Uuid();
@@ -30,7 +33,8 @@ const _productosQuery = '''
   SELECT
     p.id AS id, p.nombre AS nombre, p.sku AS sku, p.precio AS precio,
     p.costo AS costo, p.categoria AS categoria, p.stock_minimo AS stock_minimo,
-    p.activo AS activo,
+    p.activo AS activo, p.controla_vencimiento AS controla_vencimiento,
+    p.aviso_vencimiento_dias AS aviso_vencimiento_dias,
     COALESCE((
       SELECT SUM(CAST(m.cantidad AS REAL)) FROM movimientos_stock m
       WHERE m.producto_id = p.id
@@ -57,6 +61,8 @@ class _Producto {
     required this.stockMinimo,
     required this.stockActual,
     required this.activo,
+    required this.controlaVence,
+    required this.avisoDias,
   });
 
   final String id;
@@ -68,6 +74,8 @@ class _Producto {
   final double stockMinimo;
   final double stockActual;
   final bool activo;
+  final bool controlaVence;
+  final int avisoDias;
 
   static _Producto fromRow(dynamic row) => _Producto(
         id: row['id'] as String,
@@ -81,6 +89,9 @@ class _Producto {
         stockMinimo: double.tryParse('${row['stock_minimo']}') ?? 0,
         stockActual: (row['stock_actual'] as num).toDouble(),
         activo: row['activo'] == null ? true : _asBool(row['activo']),
+        controlaVence: row['controla_vencimiento'] != null &&
+            _asBool(row['controla_vencimiento']),
+        avisoDias: avisoDiasDe(row['aviso_vencimiento_dias']),
       );
 
   // Agotado incluye stock negativo (posible por sobregiro, ver trigger de
@@ -96,17 +107,6 @@ String _fmtQty(double n) =>
     n == n.roundToDouble() ? n.round().toString() : n.toStringAsFixed(2);
 
 String _fmtPct(double n) => '${n >= 0 ? '+' : ''}${n.round()}%';
-
-String _fmtMoney(num n) {
-  final rounded = n.round();
-  final s = rounded.abs().toString();
-  final buf = StringBuffer();
-  for (var i = 0; i < s.length; i++) {
-    if (i > 0 && (s.length - i) % 3 == 0) buf.write(',');
-    buf.write(s[i]);
-  }
-  return (rounded < 0 ? '-\$' : '\$') + buf.toString();
-}
 
 class InventarioPage extends StatefulWidget {
   const InventarioPage({super.key});
@@ -129,6 +129,11 @@ class _InventarioPageState extends State<InventarioPage> {
   int _pestana = 0;
   String? _ajustarId;
   int _pedidoAjuste = 0;
+
+  // Lotes con vencimiento: se escuchan aparte y se reparten contra el stock
+  // de cada producto (ver vencimientos_datos.dart).
+  late final Stream<ResultSet> _lotesStream = db.watch(qLotes);
+  Map<String, List<LoteVigente>> _vigentesCache = const {};
 
   String? _depositoId;
   double _umbralDefault = 0;
@@ -216,6 +221,9 @@ class _InventarioPageState extends State<InventarioPage> {
     required String costoText,
     required String stockMinText,
     required double stock,
+    required bool controlaVence,
+    required int avisoDias,
+    required List<LoteNuevo> lotes,
   }) async {
     final depositoId = _depositoId;
     final precio = parseMoney(precioText);
@@ -223,7 +231,14 @@ class _InventarioPageState extends State<InventarioPage> {
     final stockMin = double.tryParse(stockMinText.replaceAll(',', '.')) ?? 0;
     final ahora = DateTime.now().toIso8601String();
 
+    if (lotes.isNotEmpty && depositoId == null) {
+      throw Exception('No hay ningún depósito configurado todavía.');
+    }
     if (_isNew) {
+      // Con vencimiento, el stock inicial es la suma de los lotes.
+      if (controlaVence && lotes.isNotEmpty) {
+        stock = lotes.fold(0.0, (t, l) => t + l.cantidad);
+      }
       if (depositoId == null && stock != 0) {
         throw Exception('No hay ningún depósito configurado todavía.');
       }
@@ -231,10 +246,24 @@ class _InventarioPageState extends State<InventarioPage> {
       await db.writeTransaction((tx) async {
         await tx.execute(
           '''INSERT INTO productos
-             (id, nombre, sku, precio, costo, categoria, stock_minimo, creado_en)
-             VALUES (?, ?, ?, ?, ?, ?, ?, ?)''',
-          [id, nombre, sku, precio, costo, categoria, stockMin, ahora],
+             (id, nombre, sku, precio, costo, categoria, stock_minimo,
+              controla_vencimiento, aviso_vencimiento_dias, creado_en)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)''',
+          [id, nombre, sku, precio, costo, categoria, stockMin,
+           controlaVence, avisoDias, ahora],
         );
+        if (controlaVence) {
+          for (final l in lotes) {
+            await tx.execute(sqlInsertLote, paramsLote(
+              productoId: id,
+              depositoId: depositoId!,
+              cantidad: l.cantidad,
+              venceEn: l.venceEn,
+              origen: 'stock_inicial',
+              ahora: ahora,
+            ));
+          }
+        }
         if (stock != 0) {
           await tx.execute(
             '''INSERT INTO movimientos_stock
@@ -249,12 +278,29 @@ class _InventarioPageState extends State<InventarioPage> {
       // ventas, compras y ajustes registrados en Control de stock (con
       // motivo y autor). Antes esto generaba ajustes sin explicación.
       final p = _editingProduct!;
-      await db.execute(
-        '''UPDATE productos
-           SET nombre=?, sku=?, precio=?, costo=?, categoria=?, stock_minimo=?
-           WHERE id=?''',
-        [nombre, sku, precio, costo, categoria, stockMin, p.id],
-      );
+      await db.writeTransaction((tx) async {
+        await tx.execute(
+          '''UPDATE productos
+             SET nombre=?, sku=?, precio=?, costo=?, categoria=?, stock_minimo=?,
+                 controla_vencimiento=?, aviso_vencimiento_dias=?
+             WHERE id=?''',
+          [nombre, sku, precio, costo, categoria, stockMin,
+           controlaVence, avisoDias, p.id],
+        );
+        // Fechas del stock que ya había: anotan cuándo vence, no mueven stock.
+        if (controlaVence) {
+          for (final l in lotes) {
+            await tx.execute(sqlInsertLote, paramsLote(
+              productoId: p.id,
+              depositoId: depositoId!,
+              cantidad: l.cantidad,
+              venceEn: l.venceEn,
+              origen: 'manual',
+              ahora: ahora,
+            ));
+          }
+        }
+      });
     }
   }
 
@@ -316,6 +362,11 @@ class _InventarioPageState extends State<InventarioPage> {
           ? (_umbralDefault == 0 ? '' : _fmtQty(_umbralDefault))
           : _fmtQty(_editingProduct!.stockMinimo),
       initialStock: _editingProduct?.stockActual ?? 0,
+      initialControlaVence: _editingProduct?.controlaVence ?? false,
+      initialAvisoDias: _editingProduct?.avisoDias ?? avisoVencimientoDefault,
+      lotesActuales: _editingProduct == null
+          ? const []
+          : _vigentesCache[_editingProduct!.id] ?? const [],
       onSave: _guardar,
       onEliminar: _editingProduct == null ? null : () => _eliminarProducto(_editingProduct!),
       onAjustarStock:
@@ -345,6 +396,24 @@ class _InventarioPageState extends State<InventarioPage> {
               return const Center(child: CircularProgressIndicator());
             }
             final productos = snapshot.data!.map(_Producto.fromRow).where((p) => p.activo).toList();
+            return StreamBuilder<ResultSet>(
+              stream: _lotesStream,
+              builder: (context, lotesSnap) {
+            final conVence = productos.where((p) => p.controlaVence);
+            final vigentes = asignarLotes(
+              (lotesSnap.data ?? const <Map<String, dynamic>>[])
+                  .map((r) => Lote.fromRow(r as dynamic)),
+              {for (final p in conVence) p.id: p.stockActual},
+              {for (final p in conVence) p.id: p.avisoDias},
+            );
+            _vigentesCache = vigentes;
+            // El lote que vence primero de cada producto.
+            final proximo = {
+              for (final e in vigentes.entries) e.key: e.value.first,
+            };
+            bool porVencer(_Producto p) =>
+                proximo[p.id]?.requiereAtencion ?? false;
+            final porVencerCount = productos.where(porVencer).length;
             final categories = <String>{for (final p in productos) p.categoria}
                 .toList()
               ..sort();
@@ -365,8 +434,10 @@ class _InventarioPageState extends State<InventarioPage> {
             final filtered = productos.where((p) {
               final matchesCat =
                   _categoryFilter == 'Todos' || p.categoria == _categoryFilter;
-              final matchesStatus =
-                  _statusFilter == 'todos' || p.status == _statusFilter;
+              final matchesStatus = _statusFilter == 'todos' ||
+                  (_statusFilter == 'vence'
+                      ? porVencer(p)
+                      : p.status == _statusFilter);
               final matchesQuery = q.isEmpty ||
                   p.nombre.toLowerCase().contains(q) ||
                   (p.sku?.toLowerCase().contains(q) ?? false);
@@ -402,6 +473,8 @@ class _InventarioPageState extends State<InventarioPage> {
                       totalCount: productos.length,
                       bajoCount: bajoCount,
                       agotadoCount: agotadoCount,
+                      porVencerCount: porVencerCount,
+                      proximo: proximo,
                       onCategoryFilter: (c) => setState(() => _categoryFilter = c),
                       onStatusFilter: (s) => setState(() => _statusFilter = s),
                       onNew: () => _openForm(true),
@@ -417,10 +490,19 @@ class _InventarioPageState extends State<InventarioPage> {
                       valorCosto: valorCosto,
                       ganancia: ganancia,
                       gananciaPct: gananciaPct,
+                      statusFilter: _statusFilter,
+                      totalCount: productos.length,
+                      bajoCount: bajoCount,
+                      agotadoCount: agotadoCount,
+                      porVencerCount: porVencerCount,
+                      proximo: proximo,
+                      onStatusFilter: (s) => setState(() => _statusFilter = s),
                       onCategoryFilter: (c) => setState(() => _categoryFilter = c),
                       onNew: () => _openForm(false),
                       onEdit: (p) => _openForm(false, producto: p),
                     ),
+            );
+              },
             );
           },
         );
@@ -599,6 +681,8 @@ class _DesktopInventario extends StatelessWidget {
     required this.totalCount,
     required this.bajoCount,
     required this.agotadoCount,
+    required this.porVencerCount,
+    required this.proximo,
     required this.onCategoryFilter,
     required this.onStatusFilter,
     required this.onNew,
@@ -618,6 +702,8 @@ class _DesktopInventario extends StatelessWidget {
   final int totalCount;
   final int bajoCount;
   final int agotadoCount;
+  final int porVencerCount;
+  final Map<String, LoteVigente> proximo;
   final ValueChanged<String> onCategoryFilter;
   final ValueChanged<String> onStatusFilter;
   final VoidCallback onNew;
@@ -719,9 +805,25 @@ class _DesktopInventario extends StatelessWidget {
                     onTap: () => onStatusFilter('agotado'),
                   ),
                 ),
+                const SizedBox(width: 16),
+                Expanded(
+                  child: _KpiCard(
+                    label: 'Por vencer',
+                    value: '$porVencerCount',
+                    dotColor: _colorVence,
+                    selected: statusFilter == 'vence',
+                    valueColor: _colorVenceTexto,
+                    onTap: () => onStatusFilter('vence'),
+                  ),
+                ),
               ],
             ),
           ),
+          if (statusFilter == 'vence')
+            const Padding(
+              padding: EdgeInsets.fromLTRB(32, 14, 32, 0),
+              child: _AvisoPorLote(),
+            ),
           Padding(
             padding: const EdgeInsets.fromLTRB(32, 22, 32, 14),
             child: Row(
@@ -769,10 +871,12 @@ class _DesktopInventario extends StatelessWidget {
                       ),
                       child: Row(
                         children: [
-                          Expanded(flex: 2, child: _colHeader('Producto')),
-                          Expanded(child: _colHeader('Categoría')),
-                          Expanded(child: _colHeader('Precio')),
-                          Expanded(flex: 2, child: _colHeader('Stock')),
+                          Expanded(flex: 5, child: _colHeader('Producto')),
+                          Expanded(flex: 3, child: _colHeader('Categoría')),
+                          Expanded(flex: 2, child: _colHeader('Precio')),
+                          Expanded(flex: 2, child: _colHeader('Margen')),
+                          Expanded(flex: 3, child: _colHeader('Stock')),
+                          Expanded(flex: 4, child: _colHeader('Vencimiento')),
                           const SizedBox(width: 34),
                         ],
                       ),
@@ -788,7 +892,10 @@ class _DesktopInventario extends StatelessWidget {
                               separatorBuilder: (_, _) =>
                                   const Divider(height: 1, color: Color(0xFFF4F2EB)),
                               itemBuilder: (context, i) =>
-                                  _ProductRowDesktop(producto: productos[i], onEdit: onEdit),
+                                  _ProductRowDesktop(
+                                      producto: productos[i],
+                                      proximo: proximo[productos[i].id],
+                                      onEdit: onEdit),
                             ),
                     ),
                   ],
@@ -831,10 +938,10 @@ class _ValorInventarioCard extends StatelessWidget {
           Text('Valor del inventario',
               style: GoogleFonts.plusJakartaSans(fontSize: 12.5, color: AbakoColors.creamText.withValues(alpha: 0.75))),
           const SizedBox(height: 10),
-          Row(children: [_ValorStat('Venta', _fmtMoney(valorVenta)), _ValorStat('Costo', _fmtMoney(valorCosto))]),
+          Row(children: [_ValorStat('Venta', fmtPesos(valorVenta)), _ValorStat('Costo', fmtPesos(valorCosto))]),
           const SizedBox(height: 10),
           Row(children: [
-            _ValorStat('Ganancia', _fmtMoney(ganancia)),
+            _ValorStat('Ganancia', fmtPesos(ganancia)),
             _ValorStat('Margen', gananciaPct == null ? '—' : _fmtPct(gananciaPct!)),
           ]),
         ],
@@ -999,8 +1106,13 @@ class _SearchField extends StatelessWidget {
 }
 
 class _ProductRowDesktop extends StatelessWidget {
-  const _ProductRowDesktop({required this.producto, required this.onEdit});
+  const _ProductRowDesktop({
+    required this.producto,
+    required this.proximo,
+    required this.onEdit,
+  });
   final _Producto producto;
+  final LoteVigente? proximo;
   final ValueChanged<_Producto> onEdit;
 
   @override
@@ -1011,7 +1123,7 @@ class _ProductRowDesktop extends StatelessWidget {
       child: Row(
         children: [
           Expanded(
-            flex: 2,
+            flex: 5,
             child: Row(
               children: [
                 _Avatar(nombre: producto.nombre, size: 42),
@@ -1035,16 +1147,31 @@ class _ProductRowDesktop extends StatelessWidget {
             ),
           ),
           Expanded(
+            flex: 3,
             child: Text(producto.categoria,
                 style: GoogleFonts.plusJakartaSans(fontSize: 13.5, color: AbakoColors.textLabel)),
           ),
           Expanded(
-            child: Text(_fmtMoney(producto.precio),
+            flex: 2,
+            child: Text(fmtPesos(producto.precio),
                 style: GoogleFonts.bricolageGrotesque(
                     fontWeight: FontWeight.w700, fontSize: 15, color: AbakoColors.textDark)),
           ),
           Expanded(
             flex: 2,
+            child: Text(
+                producto.costo <= 0
+                    ? '—'
+                    : _fmtPct((producto.precio - producto.costo) / producto.costo * 100),
+                style: GoogleFonts.plusJakartaSans(
+                    fontSize: 13.5,
+                    fontWeight: FontWeight.w600,
+                    color: producto.costo <= 0
+                        ? AbakoColors.textFaint
+                        : AbakoColors.statusOkText)),
+          ),
+          Expanded(
+            flex: 3,
             child: Row(
               children: [
                 SizedBox(
@@ -1061,6 +1188,10 @@ class _ProductRowDesktop extends StatelessWidget {
                 ),
               ],
             ),
+          ),
+          Expanded(
+            flex: 4,
+            child: _VenceCelda(controla: producto.controlaVence, lote: proximo),
           ),
           SizedBox(
             width: 34,
@@ -1095,12 +1226,26 @@ class _MobileInventario extends StatelessWidget {
     required this.valorCosto,
     required this.ganancia,
     required this.gananciaPct,
+    required this.statusFilter,
+    required this.totalCount,
+    required this.bajoCount,
+    required this.agotadoCount,
+    required this.porVencerCount,
+    required this.proximo,
+    required this.onStatusFilter,
     required this.onCategoryFilter,
     required this.onNew,
     required this.onEdit,
   });
 
   final Widget pestanas;
+  final String statusFilter;
+  final int totalCount;
+  final int bajoCount;
+  final int agotadoCount;
+  final int porVencerCount;
+  final Map<String, LoteVigente> proximo;
+  final ValueChanged<String> onStatusFilter;
   final List<_Producto> productos;
   final List<String> categories;
   final String categoryFilter;
@@ -1144,11 +1289,11 @@ class _MobileInventario extends StatelessWidget {
                     ],
                   ),
                   const SizedBox(height: 14),
-                  Row(children: [_ValorStat('Venta', _fmtMoney(valorVenta)), _ValorStat('Costo', _fmtMoney(valorCosto))]),
+                  Row(children: [_ValorStat('Venta', fmtPesos(valorVenta)), _ValorStat('Costo', fmtPesos(valorCosto))]),
                   const SizedBox(height: 10),
                   Row(
                     children: [
-                      _ValorStat('Ganancia', _fmtMoney(ganancia)),
+                      _ValorStat('Ganancia', fmtPesos(ganancia)),
                       _ValorStat('Margen', gananciaPct == null ? '—' : _fmtPct(gananciaPct!)),
                     ],
                   ),
@@ -1159,8 +1304,39 @@ class _MobileInventario extends StatelessWidget {
                 ],
               ),
             ),
+            // Las mismas tarjetas-filtro que en escritorio.
+            SingleChildScrollView(
+              scrollDirection: Axis.horizontal,
+              padding: const EdgeInsets.fromLTRB(16, 14, 16, 0),
+              child: Row(
+                children: [
+                  for (final (id, label, valor, punto, color) in [
+                    ('todos', 'Todos', totalCount, AbakoColors.textFaint, AbakoColors.textDark),
+                    ('bajo', 'Bajo stock', bajoCount, AbakoColors.statusBajoDot, AbakoColors.statusBajoText),
+                    ('agotado', 'Agotados', agotadoCount, AbakoColors.statusAgotadoDot, AbakoColors.statusAgotadoText),
+                    ('vence', 'Por vencer', porVencerCount, _colorVence, _colorVenceTexto),
+                  ])
+                    Padding(
+                      padding: const EdgeInsets.only(right: 10),
+                      child: _FiltroMovil(
+                        label: label,
+                        valor: valor,
+                        punto: punto,
+                        color: color,
+                        selected: statusFilter == id,
+                        onTap: () => onStatusFilter(id),
+                      ),
+                    ),
+                ],
+              ),
+            ),
+            if (statusFilter == 'vence')
+              const Padding(
+                padding: EdgeInsets.fromLTRB(16, 10, 16, 0),
+                child: _AvisoPorLote(),
+              ),
             Padding(
-              padding: const EdgeInsets.fromLTRB(16, 14, 16, 6),
+              padding: const EdgeInsets.fromLTRB(16, 12, 16, 6),
               child: SingleChildScrollView(
                 scrollDirection: Axis.horizontal,
                 child: Row(
@@ -1184,7 +1360,10 @@ class _MobileInventario extends StatelessWidget {
                       padding: const EdgeInsets.fromLTRB(16, 8, 16, 90),
                       itemCount: productos.length,
                       itemBuilder: (context, i) =>
-                          _ProductCardMobile(producto: productos[i], onTap: () => onEdit(productos[i])),
+                          _ProductCardMobile(
+                              producto: productos[i],
+                              proximo: proximo[productos[i].id],
+                              onTap: () => onEdit(productos[i])),
                     ),
             ),
           ],
@@ -1204,8 +1383,13 @@ class _MobileInventario extends StatelessWidget {
 }
 
 class _ProductCardMobile extends StatelessWidget {
-  const _ProductCardMobile({required this.producto, required this.onTap});
+  const _ProductCardMobile({
+    required this.producto,
+    required this.proximo,
+    required this.onTap,
+  });
   final _Producto producto;
+  final LoteVigente? proximo;
   final VoidCallback onTap;
 
   @override
@@ -1238,8 +1422,16 @@ class _ProductCardMobile extends StatelessWidget {
                         overflow: TextOverflow.ellipsis,
                         style: GoogleFonts.plusJakartaSans(
                             fontSize: 14, fontWeight: FontWeight.w600, color: AbakoColors.textDark)),
-                    Text('${producto.categoria} · ${_fmtMoney(producto.precio)}',
+                    Text('${producto.categoria} · ${fmtPesos(producto.precio)}',
                         style: GoogleFonts.plusJakartaSans(fontSize: 12, color: AbakoColors.textFaint)),
+                    if (proximo != null && proximo!.requiereAtencion) ...[
+                      const SizedBox(height: 3),
+                      Text(_textoVenceCorto(proximo!),
+                          style: GoogleFonts.plusJakartaSans(
+                              fontSize: 12,
+                              fontWeight: FontWeight.w700,
+                              color: _estiloVence(proximo!.estado).$2)),
+                    ],
                   ],
                 ),
               ),
@@ -1288,6 +1480,165 @@ class _Avatar extends StatelessWidget {
   }
 }
 
+const _colorVence = Color(0xFF4F93B0);
+const _colorVenceTexto = Color(0xFF24566D);
+
+/// Fondo y texto según qué tan cerca está el vencimiento.
+(Color, Color) _estiloVence(EstadoVence e) => switch (e) {
+      EstadoVence.vencido => (AbakoColors.statusAgotadoBg, AbakoColors.statusAgotadoText),
+      EstadoVence.semana => (AbakoColors.statusBajoBg, AbakoColors.statusBajoText),
+      EstadoVence.pronto => (const Color(0xFFE3EFF5), _colorVenceTexto),
+      EstadoVence.ok => (AbakoColors.surfaceMuted, AbakoColors.textLabel),
+    };
+
+String _textoVenceCorto(LoteVigente l) => l.estado == EstadoVence.vencido
+    ? '${_fmtQty(l.restante)} u. vencidas'
+    : '${_fmtQty(l.restante)} u. ${l.cuando.toLowerCase().startsWith('en ') ? 'vencen ${l.cuando}' : l.cuando.toLowerCase()}';
+
+/// Celda "Vencimiento" de la tabla: el lote que vence primero.
+class _VenceCelda extends StatelessWidget {
+  const _VenceCelda({required this.controla, required this.lote});
+  final bool controla;
+  final LoteVigente? lote;
+
+  @override
+  Widget build(BuildContext context) {
+    final l = lote;
+    if (!controla || l == null) {
+      return Text(controla ? 'Sin fecha cargada' : '—',
+          style: GoogleFonts.plusJakartaSans(fontSize: 12.5, color: AbakoColors.textFaint));
+    }
+    final (bg, fg) = _estiloVence(l.estado);
+    final etiqueta = l.estado == EstadoVence.vencido
+        ? 'Vencido'
+        : l.estado == EstadoVence.ok
+            ? fmtDiaMesAnio(l.venceEn)
+            : l.cuando;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Container(
+          padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
+          decoration: BoxDecoration(color: bg, borderRadius: BorderRadius.circular(7)),
+          child: Text(etiqueta,
+              style: GoogleFonts.plusJakartaSans(fontSize: 12, fontWeight: FontWeight.w700, color: fg)),
+        ),
+        const SizedBox(height: 2),
+        Text(
+            '${_fmtQty(l.restante)} u. ${l.estado == EstadoVence.vencido ? 'vencieron' : 'vencen'} el ${fmtDiaMesAnio(l.venceEn)}',
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: GoogleFonts.plusJakartaSans(fontSize: 11.5, color: AbakoColors.textFaint)),
+      ],
+    );
+  }
+}
+
+String fmtDiaMesAnio(DateTime d) {
+  final dd = d.day.toString().padLeft(2, '0');
+  final mm = d.month.toString().padLeft(2, '0');
+  return d.year == DateTime.now().year ? '$dd/$mm' : '$dd/$mm/${(d.year % 100).toString().padLeft(2, '0')}';
+}
+
+/// Con el filtro "Por vencer": atajo a la pantalla con el detalle por lote.
+class _AvisoPorLote extends StatelessWidget {
+  const _AvisoPorLote();
+
+  @override
+  Widget build(BuildContext context) {
+    return Material(
+      color: const Color(0xFFE3EFF5),
+      borderRadius: BorderRadius.circular(12),
+      child: InkWell(
+        borderRadius: BorderRadius.circular(12),
+        onTap: () => Navigator.of(context).push(
+          MaterialPageRoute(builder: (_) => const VencimientosPage()),
+        ),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+          child: Row(
+            children: [
+              const Icon(Icons.event_note_outlined, size: 20, color: _colorVenceTexto),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Text(
+                    'Vencidos y por vencer. Mirá el detalle por lote y sacá del stock lo vencido.',
+                    style: GoogleFonts.plusJakartaSans(fontSize: 13, color: _colorVenceTexto)),
+              ),
+              Text('Ver por lote',
+                  style: GoogleFonts.plusJakartaSans(
+                      fontSize: 13.5, fontWeight: FontWeight.w700, color: _colorVenceTexto)),
+              const Icon(Icons.chevron_right, color: _colorVenceTexto),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Tarjeta-filtro del celular (Todos / Bajo stock / Agotados / Por vencer).
+class _FiltroMovil extends StatelessWidget {
+  const _FiltroMovil({
+    required this.label,
+    required this.valor,
+    required this.punto,
+    required this.color,
+    required this.selected,
+    required this.onTap,
+  });
+  final String label;
+  final int valor;
+  final Color punto;
+  final Color color;
+  final bool selected;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return Material(
+      color: Colors.white,
+      borderRadius: BorderRadius.circular(14),
+      child: InkWell(
+        borderRadius: BorderRadius.circular(14),
+        onTap: onTap,
+        child: Container(
+          width: 118,
+          padding: const EdgeInsets.fromLTRB(13, 11, 13, 11),
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(14),
+            border: Border.all(
+                color: selected ? AbakoColors.accentGreen : const Color(0xFFECEAE3), width: 2),
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                children: [
+                  Container(
+                      width: 8, height: 8, decoration: BoxDecoration(color: punto, shape: BoxShape.circle)),
+                  const SizedBox(width: 6),
+                  Flexible(
+                    child: Text(label,
+                        overflow: TextOverflow.ellipsis,
+                        style: GoogleFonts.plusJakartaSans(
+                            fontSize: 12.5, fontWeight: FontWeight.w600, color: AbakoColors.textLabel)),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 2),
+              Text('$valor',
+                  style: GoogleFonts.bricolageGrotesque(
+                      fontWeight: FontWeight.w700, fontSize: 24, color: color)),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
 class _StatusStyle {
   const _StatusStyle(this.label, this.bg, this.text);
   final String label;
@@ -1323,6 +1674,9 @@ class _ProductForm extends StatefulWidget {
     required this.initialCosto,
     required this.initialStockMinimo,
     required this.initialStock,
+    required this.initialControlaVence,
+    required this.initialAvisoDias,
+    required this.lotesActuales,
     required this.onSave,
     this.onEliminar,
     this.onAjustarStock,
@@ -1338,6 +1692,10 @@ class _ProductForm extends StatefulWidget {
   final String initialCosto;
   final String initialStockMinimo;
   final double initialStock;
+  final bool initialControlaVence;
+  final int initialAvisoDias;
+  // Lotes con unidades del producto que se está editando.
+  final List<LoteVigente> lotesActuales;
   final Future<void> Function({
     required String nombre,
     required String categoria,
@@ -1346,6 +1704,9 @@ class _ProductForm extends StatefulWidget {
     required String costoText,
     required String stockMinText,
     required double stock,
+    required bool controlaVence,
+    required int avisoDias,
+    required List<LoteNuevo> lotes,
   }) onSave;
   final Future<void> Function()? onEliminar;
   // null al crear un producto: ahí se carga el stock inicial en el
@@ -1368,6 +1729,13 @@ class _ProductFormState extends State<_ProductForm> {
   late double _stock = widget.initialStock;
   late final _stockCtrl = TextEditingController(text: _fmtQty(_stock));
 
+  // Vencimiento: lotes nuevos a cargar (cantidad + fecha).
+  late bool _vence = widget.initialControlaVence;
+  late int _aviso = widget.initialAvisoDias;
+  final List<({TextEditingController cantidad, DateTime? fecha})> _lotes = [];
+
+  bool get _esNuevo => widget.onAjustarStock == null;
+
   bool _saving = false;
   String? _error;
 
@@ -1382,6 +1750,9 @@ class _ProductFormState extends State<_ProductForm> {
     _costoCtrl.dispose();
     _stockMinCtrl.dispose();
     _stockCtrl.dispose();
+    for (final l in _lotes) {
+      l.cantidad.dispose();
+    }
     super.dispose();
   }
 
@@ -1404,10 +1775,55 @@ class _ProductFormState extends State<_ProductForm> {
     if (code != null) setState(() => _skuCtrl.text = code);
   }
 
+  void _agregarLote({double? cantidad}) {
+    setState(() => _lotes.add((
+          cantidad: TextEditingController(
+              text: cantidad == null || cantidad <= 0 ? '' : _fmtQty(cantidad)),
+          fecha: null,
+        )));
+  }
+
+  Future<void> _elegirFecha(int i) async {
+    final hoy = DateTime.now();
+    final elegida = await showDatePicker(
+      context: context,
+      initialDate: _lotes[i].fecha ?? DateTime(hoy.year, hoy.month + 3, hoy.day),
+      firstDate: DateTime(hoy.year - 1),
+      lastDate: DateTime(hoy.year + 6),
+      helpText: 'Vence el',
+    );
+    if (elegida != null) {
+      setState(() => _lotes[i] = (cantidad: _lotes[i].cantidad, fecha: elegida));
+    }
+  }
+
+  double _cantidadLote(int i) =>
+      double.tryParse(_lotes[i].cantidad.text.replaceAll(',', '.')) ?? 0;
+
+  /// Los lotes completos (cantidad y fecha), o un error para mostrar.
+  (List<LoteNuevo>, String?) _lotesValidos() {
+    if (!_vence) return (const [], null);
+    final lotes = <LoteNuevo>[];
+    for (var i = 0; i < _lotes.length; i++) {
+      final cant = _cantidadLote(i);
+      final fecha = _lotes[i].fecha;
+      if (cant <= 0 && fecha == null) continue;
+      if (cant <= 0) return (const [], 'Falta la cantidad de un lote.');
+      if (fecha == null) return (const [], 'Falta la fecha de vencimiento de un lote.');
+      lotes.add((cantidad: cant, venceEn: fecha));
+    }
+    return (lotes, null);
+  }
+
   Future<void> _submit() async {
     final nombre = _nombreCtrl.text.trim();
     if (nombre.isEmpty) {
       setState(() => _error = 'Ingresá un nombre.');
+      return;
+    }
+    final (lotes, errorLotes) = _lotesValidos();
+    if (errorLotes != null) {
+      setState(() => _error = errorLotes);
       return;
     }
     setState(() {
@@ -1424,6 +1840,9 @@ class _ProductFormState extends State<_ProductForm> {
         costoText: _costoCtrl.text,
         stockMinText: _stockMinCtrl.text,
         stock: _stock,
+        controlaVence: _vence,
+        avisoDias: _aviso,
+        lotes: lotes,
       );
       if (mounted) {
         mostrarSnack(context, widget.title == 'Nuevo producto' ? 'Producto agregado' : 'Producto actualizado');
@@ -1614,7 +2033,7 @@ class _ProductFormState extends State<_ProductForm> {
                   if (widget.onAjustarStock != null) ...[
                     _label('Stock actual'),
                     _stockBloqueado(),
-                  ] else ...[
+                  ] else if (!_vence) ...[
                   _label('Stock inicial'),
                   Container(
                     padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
@@ -1642,6 +2061,8 @@ class _ProductFormState extends State<_ProductForm> {
                     ),
                   ),
                   ],
+                  const SizedBox(height: 16),
+                  _seccionVencimiento(),
                   if (_error != null) ...[
                     const SizedBox(height: 12),
                     Text(_error!, style: GoogleFonts.plusJakartaSans(fontSize: 13, color: Colors.red.shade700)),
@@ -1685,6 +2106,173 @@ class _ProductFormState extends State<_ProductForm> {
               ],
             ),
           ),
+        ],
+      ),
+    );
+  }
+
+  Widget _seccionVencimiento() {
+    final hoy = DateTime.now();
+    final conFecha = widget.lotesActuales.fold(0.0, (t, l) => t + l.restante);
+    final sinFecha = widget.initialStock - conFecha;
+    final totalNuevos = [
+      for (var i = 0; i < _lotes.length; i++) _cantidadLote(i),
+    ].fold(0.0, (t, c) => t + c);
+    TextStyle chico(Color c) => GoogleFonts.plusJakartaSans(fontSize: 12.5, color: c);
+
+    return Container(
+      padding: const EdgeInsets.fromLTRB(16, 12, 12, 14),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        border: Border.all(color: AbakoColors.inputBorder, width: 1.5),
+        borderRadius: BorderRadius.circular(14),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text('Este producto vence',
+                        style: GoogleFonts.plusJakartaSans(
+                            fontSize: 14.5, fontWeight: FontWeight.w700, color: AbakoColors.textDark)),
+                    Text('Leches, alimentos, medicamentos, cremas…',
+                        style: chico(AbakoColors.textFaint)),
+                  ],
+                ),
+              ),
+              Switch(
+                value: _vence,
+                activeTrackColor: AbakoColors.accentGreen,
+                onChanged: (v) => setState(() {
+                  _vence = v;
+                  if (v && _lotes.isEmpty) {
+                    _agregarLote(cantidad: _esNuevo ? _stock : sinFecha);
+                  }
+                }),
+              ),
+            ],
+          ),
+          if (_vence) ...[
+            const Divider(height: 22, color: Color(0xFFF0EEE8)),
+            if (!_esNuevo && widget.lotesActuales.isNotEmpty) ...[
+              Text('Lo que hay ahora',
+                  style: GoogleFonts.plusJakartaSans(
+                      fontSize: 13, fontWeight: FontWeight.w700, color: AbakoColors.textLabel)),
+              const SizedBox(height: 4),
+              for (final l in widget.lotesActuales)
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 3),
+                  child: Text(
+                      '${_fmtQty(l.restante)} u. · vence el ${fmtDiaMesAnio(l.venceEn)} (${l.cuando.toLowerCase()})',
+                      style: chico(_estiloVence(l.estado).$2)),
+                ),
+              const SizedBox(height: 10),
+            ],
+            Text(_esNuevo ? 'Stock inicial por vencimiento' : 'Cargar fechas del stock que ya tenés',
+                style: GoogleFonts.plusJakartaSans(
+                    fontSize: 13, fontWeight: FontWeight.w700, color: AbakoColors.textLabel)),
+            Text(
+                _esNuevo
+                    ? 'Si tenés unidades con fechas distintas, cargá un lote por fecha.'
+                    : sinFecha > 0.0001
+                        ? '${_fmtQty(sinFecha)} u. no tienen fecha cargada. Esto no cambia el stock: solo anota cuándo vence.'
+                        : 'Esto no cambia el stock: solo anota cuándo vence. Lo que llega se carga al recibir la orden de compra.',
+                style: chico(AbakoColors.textFaint)),
+            const SizedBox(height: 8),
+            for (var i = 0; i < _lotes.length; i++)
+              Padding(
+                padding: const EdgeInsets.only(bottom: 8),
+                child: Row(
+                  children: [
+                    SizedBox(
+                      width: 78,
+                      child: TextField(
+                        controller: _lotes[i].cantidad,
+                        textAlign: TextAlign.center,
+                        keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                        inputFormatters: [FilteringTextInputFormatter.allow(RegExp(r'[0-9.,]'))],
+                        onChanged: (_) => setState(() {}),
+                        style: GoogleFonts.plusJakartaSans(fontWeight: FontWeight.w700, fontSize: 15),
+                        decoration: _dec('Cant.'),
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: OutlinedButton.icon(
+                        onPressed: () => _elegirFecha(i),
+                        style: OutlinedButton.styleFrom(
+                          alignment: Alignment.centerLeft,
+                          minimumSize: const Size(0, 48),
+                          foregroundColor: AbakoColors.textDark,
+                          side: const BorderSide(color: AbakoColors.inputBorder, width: 1.5),
+                          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(11)),
+                        ),
+                        icon: const Icon(Icons.calendar_today_outlined, size: 17),
+                        label: Text(
+                            _lotes[i].fecha == null
+                                ? 'Vence el…'
+                                : '${fmtDiaMesAnio(_lotes[i].fecha!)} · en ${_lotes[i].fecha!.difference(DateTime(hoy.year, hoy.month, hoy.day)).inDays} días',
+                            style: GoogleFonts.plusJakartaSans(
+                                fontSize: 14,
+                                color: _lotes[i].fecha == null
+                                    ? AbakoColors.placeholder
+                                    : AbakoColors.textDark)),
+                      ),
+                    ),
+                    IconButton(
+                      tooltip: 'Quitar lote',
+                      onPressed: () => setState(() => _lotes.removeAt(i).cantidad.dispose()),
+                      icon: const Icon(Icons.close, size: 18),
+                      color: AbakoColors.textMuted,
+                    ),
+                  ],
+                ),
+              ),
+            TextButton.icon(
+              onPressed: () => _agregarLote(),
+              icon: const Icon(Icons.add, size: 18),
+              label: Text(_lotes.isEmpty ? 'Agregar lote' : 'Otro lote con otra fecha',
+                  style: GoogleFonts.plusJakartaSans(fontWeight: FontWeight.w700)),
+              style: TextButton.styleFrom(foregroundColor: AbakoColors.statusOkText),
+            ),
+            if (_esNuevo)
+              Padding(
+                padding: const EdgeInsets.only(top: 4, right: 4),
+                child: Row(
+                  children: [
+                    Expanded(child: Text('Stock inicial total', style: chico(AbakoColors.textLabel))),
+                    Text('${_fmtQty(totalNuevos)} unidades',
+                        style: GoogleFonts.plusJakartaSans(
+                            fontSize: 13.5, fontWeight: FontWeight.w700, color: AbakoColors.textDark)),
+                  ],
+                ),
+              )
+            else if (totalNuevos > sinFecha + 0.0001)
+              Text(
+                  'Ojo: cargaste ${_fmtQty(totalNuevos)} u. con fecha y sin fecha hay ${_fmtQty(sinFecha < 0 ? 0 : sinFecha)}.',
+                  style: chico(AbakoColors.statusBajoText)),
+            const SizedBox(height: 12),
+            Text('Avisarme antes de que venza',
+                style: GoogleFonts.plusJakartaSans(
+                    fontSize: 13, fontWeight: FontWeight.w700, color: AbakoColors.textLabel)),
+            const SizedBox(height: 8),
+            Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              children: [
+                for (final d in const [15, 30, 60, 90])
+                  _CategoryChip(
+                    label: '$d días',
+                    selected: _aviso == d,
+                    onTap: () => setState(() => _aviso = d),
+                  ),
+              ],
+            ),
+          ],
         ],
       ),
     );

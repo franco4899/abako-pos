@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:supabase_flutter/supabase_flutter.dart' as sb;
 
 import 'auth_gate.dart';
@@ -27,6 +28,9 @@ class MyApp extends StatelessWidget {
     return MaterialApp(
       title: 'Stock / Ventas',
       theme: ThemeData(colorSchemeSeed: Colors.teal),
+      locale: const Locale('es', 'AR'),
+      supportedLocales: const [Locale('es', 'AR'), Locale('es')],
+      localizationsDelegates: GlobalMaterialLocalizations.delegates,
       home: const AuthGate(),
     );
   }

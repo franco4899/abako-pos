@@ -306,6 +306,29 @@ Future<double> registrarAjuste({
     throw Exception('No hay ningún depósito configurado todavía.');
   }
   final delta = contado - await stockDe(productoId);
+  await registrarAjusteDelta(
+    productoId: productoId,
+    delta: delta,
+    causa: causa,
+    nota: nota,
+    depositoId: deposito,
+  );
+  return delta;
+}
+
+/// Registra un ajuste de [delta] unidades (ej. sacar del stock un lote
+/// vencido).
+Future<void> registrarAjusteDelta({
+  required String productoId,
+  required double delta,
+  required String causa,
+  String? nota,
+  String? depositoId,
+}) async {
+  final deposito = depositoId ?? await depositoPrincipal();
+  if (deposito == null) {
+    throw Exception('No hay ningún depósito configurado todavía.');
+  }
   await db.execute(_sqlInsertAjuste, [
     _uuid.v4(),
     productoId,
@@ -317,7 +340,6 @@ Future<double> registrarAjuste({
     null,
     DateTime.now().toIso8601String(),
   ]);
-  return delta;
 }
 
 /// Deshace un ajuste con otro igual y contrario (append-only: el original

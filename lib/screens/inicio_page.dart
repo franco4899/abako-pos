@@ -15,6 +15,7 @@ import 'caja_page.dart';
 import 'historial_ventas_page.dart';
 import 'revision_page.dart';
 import 'venta_detalle_page.dart';
+import 'vencimientos/vencimientos_page.dart';
 
 // Rediseño de Inicio (2026-11-01, mockup en claude.ai/artifact/TnzTSqLkHAUYFNruzeSfQ5):
 // un número protagonista ("Vendido hoy") comparado contra el mismo día de la
@@ -649,6 +650,8 @@ class _DesktopInicio extends StatelessWidget {
                   gap,
                   _RevisionBanner(cantidad: datos.pendientesRevision),
                 ],
+                // Solo aparece si hay lotes vencidos o por vencer.
+                const AvisoVencimientos(espacioArriba: 20),
                 gap,
                 IntrinsicHeight(
                   child: Row(
@@ -734,6 +737,7 @@ class _MobileInicio extends StatelessWidget {
                   _RevisionBanner(cantidad: datos.pendientesRevision),
                   gap,
                 ],
+                const AvisoVencimientos(espacioAbajo: 14),
                 _CajaFranja(info: datos.caja),
                 gap,
                 _GraficoCard(datos: datos, acciones: acciones, compacto: true),
