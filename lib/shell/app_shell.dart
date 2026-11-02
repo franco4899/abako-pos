@@ -16,6 +16,7 @@ import '../theme/abako_colors.dart';
 import '../utils/plataforma.dart';
 import '../widgets/abako_logo.dart';
 import '../widgets/atajos_dialog.dart';
+import 'navegacion.dart';
 
 class _NavItem {
   const _NavItem(this.label, this.icon, this.iconFilled, this.builder);
@@ -84,9 +85,23 @@ class _AppShellState extends State<AppShell> {
   final _shellFocus = FocusNode(debugLabel: 'shell');
 
   @override
+  void initState() {
+    super.initState();
+    pedidoNavegacion.addListener(_onPedidoNavegacion);
+  }
+
+  @override
   void dispose() {
+    pedidoNavegacion.removeListener(_onPedidoNavegacion);
     _shellFocus.dispose();
     super.dispose();
+  }
+
+  // Botones de otras pantallas que llevan a una sección (ej. "Ir a Caja" en
+  // Inicio): se cambia de pestaña en vez de apilar otra copia con push.
+  void _onPedidoNavegacion() {
+    final pedido = pedidoNavegacion.value;
+    if (pedido != null && pedido.seccion != _index) _select(pedido.seccion);
   }
 
   void _select(int i) {
@@ -179,8 +194,6 @@ class _Sidebar extends StatelessWidget {
   Widget build(BuildContext context) {
     final user = sb.Supabase.instance.client.auth.currentUser;
     final email = user?.email ?? '';
-    final initials =
-        email.isNotEmpty ? email.substring(0, 1).toUpperCase() : '?';
 
     return Container(
       width: 236,
@@ -205,7 +218,19 @@ class _Sidebar extends StatelessWidget {
                 color: AbakoColors.creamOuter.withValues(alpha: 0.5),
                 borderRadius: BorderRadius.circular(13),
               ),
-              child: Row(
+              // Nombre del perfil en vez del email (revisión UX #17); el
+              // email queda de respaldo si el perfil no tiene nombre.
+              child: StreamBuilder<ResultSet>(
+                stream: db.watch('SELECT nombre FROM perfiles WHERE id = ?',
+                    parameters: [user?.id]),
+                builder: (context, perfilSnap) {
+                  final perfil = perfilSnap.data?.firstOrNull?['nombre'] as String?;
+                  final nombre = (perfil != null && perfil.trim().isNotEmpty) ? perfil.trim() : email;
+                  final partes = nombre.split(RegExp(r'[\s@.]+')).where((p) => p.isNotEmpty).toList();
+                  final initials = partes.isEmpty
+                      ? '?'
+                      : partes.take(perfil != null ? 2 : 1).map((p) => p[0].toUpperCase()).join();
+                  return Row(
                 children: [
                   CircleAvatar(
                     radius: 18,
@@ -215,6 +240,7 @@ class _Sidebar extends StatelessWidget {
                       style: const TextStyle(
                         color: Colors.white,
                         fontWeight: FontWeight.bold,
+                        fontSize: 13,
                       ),
                     ),
                   ),
@@ -225,7 +251,7 @@ class _Sidebar extends StatelessWidget {
                       mainAxisSize: MainAxisSize.min,
                       children: [
                         Text(
-                          email,
+                          nombre,
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                           style: GoogleFonts.plusJakartaSans(
@@ -239,8 +265,8 @@ class _Sidebar extends StatelessWidget {
                               'SELECT nombre FROM configuracion_tienda ORDER BY creado_en LIMIT 1'),
                           builder: (context, snap) {
                             final nombre = (snap.hasData && snap.data!.isNotEmpty)
-                                ? snap.data!.first['nombre'] as String? ?? 'Tienda Centro'
-                                : 'Tienda Centro';
+                                ? snap.data!.first['nombre'] as String? ?? 'Mi tienda'
+                                : 'Mi tienda';
                             return Text(
                               nombre,
                               style: GoogleFonts.plusJakartaSans(
@@ -253,7 +279,11 @@ class _Sidebar extends StatelessWidget {
                       ],
                     ),
                   ),
+                  // Pista de que la tarjeta abre un menú (UX #19).
+                  const Icon(Icons.unfold_more, size: 18, color: AbakoColors.textMuted),
                 ],
+              );
+                },
               ),
             ),
           ),

@@ -21,6 +21,12 @@ class AbakoColors {
   static const inputBorder = Color(0xFFE3E0D8);
   static const placeholder = Color(0xFFA6AFA9);
 
+  // Rediseño de Inicio (2026-11-01).
+  static const surfaceMuted = Color(0xFFF3F1EB); // chips, fondos de íconos
+  static const onPanelMuted = Color(0xFFBFD8C9); // texto secundario sobre panelGreen
+  static const chartBar = Color(0xFFA9D9BE); // barras de días ya cerrados
+  static const chartBarStripe = Color(0xFF2FB46F); // rayado del día en curso
+
   static const statusOkBg = Color(0xFFE6F5EC);
   static const statusOkText = Color(0xFF147A45);
   static const statusBajoBg = Color(0xFFFBEFD6);

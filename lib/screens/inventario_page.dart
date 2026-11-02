@@ -11,6 +11,7 @@ import '../db.dart';
 import '../theme/abako_colors.dart';
 import '../utils/app_snackbar.dart';
 import '../utils/money_input.dart';
+import '../shell/navegacion.dart';
 import '../utils/plataforma.dart';
 import '../utils/product_avatar.dart';
 import '../widgets/barcode_scan_screen.dart';
@@ -136,6 +137,20 @@ class _InventarioPageState extends State<InventarioPage> {
     _searchController.addListener(() => setState(() {}));
     _loadDepositoId();
     _loadUmbralDefault();
+    pedidoNavegacion.addListener(_aplicarPedido);
+    _aplicarPedido(enInit: true);
+  }
+
+  // "13 agotados" en Inicio abre Inventario con ese filtro aplicado.
+  void _aplicarPedido({bool enInit = false}) {
+    final pedido = pedidoNavegacion.value;
+    if (pedido == null || pedido.seccion != Secciones.inventario) return;
+    void aplicar() {
+      _statusFilter = pedido.filtroStock ?? 'todos';
+      _categoryFilter = 'Todos';
+      if (_searchController.text.isNotEmpty) _searchController.clear();
+    }
+    enInit ? aplicar() : setState(aplicar);
   }
 
   @override
@@ -181,6 +196,7 @@ class _InventarioPageState extends State<InventarioPage> {
   void dispose() {
     _searchController.dispose();
     _focus.dispose();
+    pedidoNavegacion.removeListener(_aplicarPedido);
     super.dispose();
   }
 
