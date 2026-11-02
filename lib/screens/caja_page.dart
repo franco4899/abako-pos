@@ -9,20 +9,10 @@ import '../db.dart';
 import '../theme/abako_colors.dart';
 import '../utils/app_snackbar.dart';
 import '../utils/denominaciones.dart';
+import '../utils/formato.dart';
 import '../utils/money_input.dart';
 
 const _uuid = Uuid();
-
-String _fmtMoney(num n) {
-  final rounded = n.round();
-  final s = rounded.abs().toString();
-  final buf = StringBuffer();
-  for (var i = 0; i < s.length; i++) {
-    if (i > 0 && (s.length - i) % 3 == 0) buf.write(',');
-    buf.write(s[i]);
-  }
-  return (rounded < 0 ? '-\$' : '\$') + buf.toString();
-}
 
 String _fmtFechaHora(DateTime d) {
   final dd = d.day.toString().padLeft(2, '0');
@@ -34,6 +24,25 @@ String _fmtFechaHora(DateTime d) {
 
 bool _mismoDia(DateTime a, DateTime b) =>
     a.year == b.year && a.month == b.month && a.day == b.day;
+
+/// Diferencia de un cierre (contado - esperado), con el mismo texto y color
+/// en toda la pantalla: antes "Sobra" salía en rojo en algunos lugares y se
+/// confundía con un faltante.
+bool _coincide(double diferencia) => diferencia.abs() < 0.5;
+
+String _textoDiferencia(double diferencia) => _coincide(diferencia)
+    ? 'Exacto'
+    : '${diferencia < 0 ? 'Falta' : 'Sobra'} ${fmtPesos(diferencia.abs())}';
+
+Color _colorDiferencia(double diferencia) => _coincide(diferencia)
+    ? AbakoColors.statusOkText
+    : (diferencia < 0
+          ? AbakoColors.statusAgotadoText
+          : AbakoColors.statusBajoText);
+
+Color _fondoDiferencia(double diferencia) => _coincide(diferencia)
+    ? AbakoColors.statusOkBg
+    : (diferencia < 0 ? AbakoColors.statusAgotadoBg : AbakoColors.statusBajoBg);
 
 const cajasQuery = '''
   SELECT id, deposito_id, monto_apertura, abierta_por, cerrada_en,
@@ -64,6 +73,7 @@ class Caja {
     required this.diferencia,
     required this.cerradaPor,
     required this.estado,
+    required this.notas,
     required this.creadoEn,
   });
 
@@ -77,6 +87,9 @@ class Caja {
   final double? diferencia;
   final String? cerradaPor;
   final String estado;
+  // Por qué hubo diferencia al cerrar (opcional, se pide en el diálogo de
+  // cierre cuando no da exacto).
+  final String? notas;
   final DateTime creadoEn;
 
   bool get abierta => estado == 'abierta';
@@ -88,7 +101,7 @@ class Caja {
     abiertaPor: row['abierta_por'] as String?,
     cerradaEn: row['cerrada_en'] == null
         ? null
-        : DateTime.parse(row['cerrada_en'] as String),
+        : fechaLocal(row['cerrada_en'] as String),
     montoCierreEsperado: row['monto_cierre_esperado'] == null
         ? null
         : double.tryParse('${row['monto_cierre_esperado']}'),
@@ -100,7 +113,8 @@ class Caja {
         : double.tryParse('${row['diferencia']}'),
     cerradaPor: row['cerrada_por'] as String?,
     estado: row['estado'] as String,
-    creadoEn: DateTime.parse(row['creado_en'] as String),
+    notas: row['notas'] as String?,
+    creadoEn: fechaLocal(row['creado_en'] as String),
   );
 }
 
@@ -137,7 +151,7 @@ class MovimientoCaja {
     monto: double.tryParse('${row['monto']}') ?? 0,
     motivo: row['motivo'] as String?,
     creadoPor: row['creado_por'] as String?,
-    creadoEn: DateTime.parse(row['creado_en'] as String),
+    creadoEn: fechaLocal(row['creado_en'] as String),
   );
 }
 
@@ -164,7 +178,7 @@ List<_MovimientoVenta> _parsearVentas(ResultSet? rows) => (rows ?? const [])
         productoId: r['producto_id'] as String,
         cantidad: double.tryParse('${r['cantidad']}') ?? 0,
         ventaId: r['venta_id'] as String?,
-        creadoEn: DateTime.parse(r['creado_en'] as String),
+        creadoEn: fechaLocal(r['creado_en'] as String),
       ),
     )
     .toList();
@@ -186,6 +200,25 @@ Map<String, double> _margenPorProducto(ResultSet? rows) => {
 /// cerrar). Usado tanto acá como en Inicio (banner) y Punto de Venta (bloqueo).
 Caja? cajaAbiertaDe(List<Caja> cajas) =>
     cajas.where((c) => c.abierta).firstOrNull;
+
+/// Motivo del retiro que se registra al cerrar cuando se separa la ganancia
+/// del día. Se reconoce por este texto para sugerir la próxima apertura.
+const motivoGananciaSeparada = 'Ganancia separada';
+
+/// Cuánto de la ganancia del día hay que sacar del cajón. Así lo maneja el
+/// negocio: lo que entró por tarjeta/transferencia ya cuenta como ganancia
+/// separada, y del efectivo solo se saca lo que falta para completarla.
+/// Ej. ganancia $40.000 con $50.000 digitales → no se saca nada; ganancia
+/// $70.000 con $50.000 digitales → se sacan $20.000.
+double gananciaASeparar({
+  required double ganancia,
+  required double digital,
+  required double contado,
+}) => (ganancia - digital).clamp(0, contado < 0 ? 0 : contado).toDouble();
+
+double _gananciaSeparadaDe(List<MovimientoCaja> movimientos) => movimientos
+    .where((m) => !m.esIngreso && m.motivo == motivoGananciaSeparada)
+    .fold(0.0, (t, m) => t + m.monto);
 
 /// Parsea "HH:mm" (formato libre usado en Ajustes → Datos de la tienda) y
 /// dice si la hora actual ya pasó ese horario. Devuelve false si el campo
@@ -249,21 +282,45 @@ class _CajaPageState extends State<CajaPage> {
     Caja caja,
     double montoEsperado,
     double montoReal,
+    String? nota,
+    double gananciaSeparada,
   ) async {
     final diferencia = montoReal - montoEsperado;
-    await db.execute(
-      '''UPDATE cajas
-         SET cerrada_en=?, monto_cierre_esperado=?, monto_cierre_real=?, diferencia=?, cerrada_por=?, estado='cerrada'
-         WHERE id=?''',
-      [
-        DateTime.now().toIso8601String(),
-        montoEsperado,
-        montoReal,
-        diferencia,
-        _usuarioActual,
-        caja.id,
-      ],
-    );
+    final ahora = DateTime.now().toIso8601String();
+    await db.writeTransaction((tx) async {
+      await tx.execute(
+        '''UPDATE cajas
+           SET cerrada_en=?, monto_cierre_esperado=?, monto_cierre_real=?, diferencia=?, cerrada_por=?, notas=?, estado='cerrada'
+           WHERE id=?''',
+        [
+          ahora,
+          montoEsperado,
+          montoReal,
+          diferencia,
+          _usuarioActual,
+          nota,
+          caja.id,
+        ],
+      );
+      // La ganancia que se saca del cajón queda como un retiro de la caja
+      // que se cierra, registrado después del conteo: no cambia el esperado
+      // ni la diferencia (ya guardados) y la próxima apertura se sugiere con
+      // lo que quedó.
+      if (gananciaSeparada > 0) {
+        await tx.execute(
+          '''INSERT INTO movimientos_caja (id, caja_id, tipo, monto, motivo, creado_por, creado_en)
+             VALUES (?, ?, 'retiro', ?, ?, ?, ?)''',
+          [
+            _uuid.v4(),
+            caja.id,
+            gananciaSeparada,
+            motivoGananciaSeparada,
+            _usuarioActual,
+            ahora,
+          ],
+        );
+      }
+    });
   }
 
   Future<void> _registrarMovimientoCaja(
@@ -303,13 +360,6 @@ class _CajaPageState extends State<CajaPage> {
             final abiertas = cajas.where((c) => c.abierta).toList();
             final historial = cajas.where((c) => !c.abierta).toList();
 
-            // Sugerencia de monto de apertura: el cierre real de la última
-            // caja cerrada (historial ya viene ordenado más reciente primero)
-            // — evita reescribir a mano un número que ya se contó ayer.
-            final sugeridoApertura = historial.isNotEmpty
-                ? historial.first.montoCierreReal
-                : null;
-
             return StreamBuilder<ResultSet>(
               stream: db.watch(_ventasQuery),
               builder: (context, ventasEstadoSnap) {
@@ -330,9 +380,7 @@ class _CajaPageState extends State<CajaPage> {
                         .where((p) {
                           if (p['metodo'] != metodo) return false;
                           if (anuladaIds.contains(p['venta_id'])) return false;
-                          final fecha = DateTime.parse(
-                            p['creado_en'] as String,
-                          );
+                          final fecha = fechaLocal(p['creado_en'] as String);
                           if (fecha.isBefore(desde)) return false;
                           if (hasta != null && !fecha.isBefore(hasta)) {
                             return false;
@@ -401,7 +449,6 @@ class _CajaPageState extends State<CajaPage> {
                                   isDesktop: isDesktop,
                                   abiertas: abiertas,
                                   historial: historial,
-                                  sugeridoApertura: sugeridoApertura,
                                   onAbrir: _abrirCaja,
                                   totalMetodo: totalMetodo,
                                   gananciaEntre: gananciaEntre,
@@ -432,7 +479,6 @@ class _CajaBody extends StatelessWidget {
     required this.isDesktop,
     required this.abiertas,
     required this.historial,
-    required this.sugeridoApertura,
     required this.onAbrir,
     required this.totalMetodo,
     required this.gananciaEntre,
@@ -443,13 +489,19 @@ class _CajaBody extends StatelessWidget {
   final bool isDesktop;
   final List<Caja> abiertas;
   final List<Caja> historial;
-  final double? sugeridoApertura;
   final Future<void> Function(double montoApertura) onAbrir;
   final double Function(String metodo, DateTime desde, DateTime? hasta)
   totalMetodo;
   final double Function(DateTime desde, DateTime? hasta) gananciaEntre;
   final Map<String, List<MovimientoCaja>> movsPorCaja;
-  final Future<void> Function(Caja caja, double esperado, double real) onCerrar;
+  final Future<void> Function(
+    Caja caja,
+    double esperado,
+    double real,
+    String? nota,
+    double gananciaSeparada,
+  )
+  onCerrar;
   final Future<void> Function(
     String cajaId,
     String tipo,
@@ -460,6 +512,19 @@ class _CajaBody extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    // Sugerencia de monto de apertura: el cierre real de la última caja
+    // cerrada (historial ya viene ordenado más reciente primero) menos la
+    // ganancia que se separó al cerrarla — evita reescribir a mano un número
+    // que ya se contó ayer.
+    final ultima = historial.firstOrNull;
+    final separadaUltima = ultima == null
+        ? 0.0
+        : _gananciaSeparadaDe(movsPorCaja[ultima.id] ?? const []);
+    final sugeridoApertura = ultima?.montoCierreReal == null
+        ? null
+        : (ultima!.montoCierreReal! - separadaUltima)
+              .clamp(0, double.infinity)
+              .toDouble();
     return SafeArea(
       child: SingleChildScrollView(
         padding: EdgeInsets.fromLTRB(
@@ -481,7 +546,11 @@ class _CajaBody extends StatelessWidget {
             ),
             const SizedBox(height: 18),
             if (abiertas.isEmpty)
-              _AbrirCajaCard(onAbrir: onAbrir, sugerido: sugeridoApertura)
+              _AbrirCajaCard(
+                onAbrir: onAbrir,
+                sugerido: sugeridoApertura,
+                gananciaSeparada: separadaUltima,
+              )
             else ...[
               if (abiertas.length > 1) ...[
                 _CajasDuplicadasAviso(cantidad: abiertas.length),
@@ -500,7 +569,8 @@ class _CajaBody extends StatelessWidget {
                   ),
                   ganancia: gananciaEntre(c.creadoEn, null),
                   movimientos: movsPorCaja[c.id] ?? const [],
-                  onCerrar: (esperado, real) => onCerrar(c, esperado, real),
+                  onCerrar: (esperado, real, nota, separada) =>
+                      onCerrar(c, esperado, real, nota, separada),
                   onRegistrarMovimiento: (tipo, monto, motivo) =>
                       onRegistrarMovimiento(c.id, tipo, monto, motivo),
                 ),
@@ -602,11 +672,18 @@ class _CajasDuplicadasAviso extends StatelessWidget {
 }
 
 class _AbrirCajaCard extends StatefulWidget {
-  const _AbrirCajaCard({required this.onAbrir, this.sugerido});
+  const _AbrirCajaCard({
+    required this.onAbrir,
+    this.sugerido,
+    this.gananciaSeparada = 0,
+  });
   final Future<void> Function(double montoApertura) onAbrir;
   // Cierre real de la última caja cerrada, para prellenar (editable) y evitar
   // que Franco tenga que volver a tipear un número que ya contó ayer.
   final double? sugerido;
+  // Lo que se sacó del cajón como ganancia al cerrar la última caja (ya
+  // descontado de [sugerido]); se muestra para que se entienda el número.
+  final double gananciaSeparada;
 
   @override
   State<_AbrirCajaCard> createState() => _AbrirCajaCardState();
@@ -617,6 +694,20 @@ class _AbrirCajaCardState extends State<_AbrirCajaCard> {
     text: widget.sugerido != null ? fmtMoneyInput(widget.sugerido!) : '',
   );
   bool _guardando = false;
+  bool _editado = false;
+
+  // Los movimientos de caja llegan en otro stream que las cajas, así que la
+  // sugerencia puede cambiar después del primer build: se actualiza mientras
+  // no se haya tocado el campo.
+  @override
+  void didUpdateWidget(_AbrirCajaCard old) {
+    super.didUpdateWidget(old);
+    if (!_editado && widget.sugerido != old.sugerido) {
+      _montoCtrl.text = widget.sugerido != null
+          ? fmtMoneyInput(widget.sugerido!)
+          : '';
+    }
+  }
 
   @override
   void dispose() {
@@ -670,6 +761,7 @@ class _AbrirCajaCardState extends State<_AbrirCajaCard> {
           const SizedBox(height: 16),
           TextField(
             controller: _montoCtrl,
+            onChanged: (_) => _editado = true,
             keyboardType: const TextInputType.numberWithOptions(decimal: true),
             inputFormatters: const [MoneyInputFormatter()],
             decoration: InputDecoration(
@@ -693,7 +785,11 @@ class _AbrirCajaCardState extends State<_AbrirCajaCard> {
           if (widget.sugerido != null) ...[
             const SizedBox(height: 6),
             Text(
-              'Sugerido a partir del cierre real de la última caja — podés cambiarlo.',
+              widget.gananciaSeparada > 0
+                  ? 'Sugerido: cierre real de la última caja menos '
+                        '${fmtPesos(widget.gananciaSeparada)} de ganancia '
+                        'separada — podés cambiarlo.'
+                  : 'Sugerido a partir del cierre real de la última caja — podés cambiarlo.',
               style: GoogleFonts.plusJakartaSans(
                 fontSize: 11.5,
                 color: AbakoColors.textFaint,
@@ -755,7 +851,13 @@ class _CajaAbiertaCard extends StatefulWidget {
   final double totalTransferencia;
   final double ganancia;
   final List<MovimientoCaja> movimientos;
-  final Future<void> Function(double esperado, double real) onCerrar;
+  final Future<void> Function(
+    double esperado,
+    double real,
+    String? nota,
+    double gananciaSeparada,
+  )
+  onCerrar;
   final Future<void> Function(String tipo, double monto, String? motivo)
   onRegistrarMovimiento;
 
@@ -799,7 +901,11 @@ class _CajaAbiertaCardState extends State<_CajaAbiertaCard> {
     final resultado =
         await showDialog<({String tipo, double monto, String? motivo})>(
           context: context,
-          builder: (_) => const _MovimientoCajaDialog(),
+          builder: (_) => _MovimientoCajaDialog(
+            diferenciaActual: _conteoIniciado
+                ? _totalContado - _esperado
+                : null,
+          ),
         );
     if (resultado == null) return;
     await widget.onRegistrarMovimiento(
@@ -825,12 +931,16 @@ class _CajaAbiertaCardState extends State<_CajaAbiertaCard> {
     final contado = _totalContado;
     final diferencia = contado - esperado;
     final sinConteo = contado == 0;
-    final coincide = diferencia.abs() < 0.005;
-    final colorDiferencia = coincide
-        ? AbakoColors.statusOkText
-        : (sinConteo
-              ? AbakoColors.statusAgotadoText
-              : AbakoColors.statusBajoText);
+    final coincide = _coincide(diferencia);
+    final notaCtrl = TextEditingController();
+    final sugeridoSeparar = gananciaASeparar(
+      ganancia: widget.ganancia,
+      digital: _totalDigital,
+      contado: contado,
+    );
+    final separarCtrl = TextEditingController(
+      text: sugeridoSeparar > 0 ? fmtMoneyInput(sugeridoSeparar) : '',
+    );
 
     Widget fila(String label, String valor, {Color? color}) => Padding(
       padding: const EdgeInsets.only(bottom: 8),
@@ -870,38 +980,74 @@ class _CajaAbiertaCardState extends State<_CajaAbiertaCard> {
         ),
         content: ConstrainedBox(
           constraints: const BoxConstraints(maxWidth: 360),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              fila('Esperado en caja', _fmtMoney(esperado)),
-              fila('Contado', _fmtMoney(contado)),
-              fila(
-                'Diferencia',
-                coincide
-                    ? 'Coincide con lo esperado'
-                    : '${diferencia < 0 ? 'Falta' : 'Sobra'} ${_fmtMoney(diferencia.abs())}',
-                color: colorDiferencia,
-              ),
-              if (sinConteo) ...[
-                const SizedBox(height: 6),
-                Container(
-                  padding: const EdgeInsets.all(12),
-                  decoration: BoxDecoration(
-                    color: AbakoColors.statusAgotadoBg,
-                    borderRadius: BorderRadius.circular(10),
-                  ),
-                  child: Text(
-                    'No contaste ningún billete. Si cerrás así, se registra un faltante de ${_fmtMoney(esperado)}.',
-                    style: GoogleFonts.plusJakartaSans(
-                      fontSize: 13,
-                      fontWeight: FontWeight.w600,
-                      color: AbakoColors.statusAgotadoText,
+          child: StatefulBuilder(
+            builder: (ctx, setDialog) => Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                fila('Esperado en caja', fmtPesos(esperado)),
+                fila('Contado', fmtPesos(contado)),
+                fila(
+                  'Diferencia',
+                  coincide
+                      ? 'Coincide con lo esperado'
+                      : _textoDiferencia(diferencia),
+                  color: _colorDiferencia(diferencia),
+                ),
+                // Una diferencia se cierra tal cual y queda anotada: no hace
+                // falta "emparejarla" con un retiro o ingreso (eso la
+                // duplicaba cuando se elegía el tipo al revés).
+                if (!coincide && !sinConteo) ...[
+                  const SizedBox(height: 4),
+                  TextField(
+                    controller: notaCtrl,
+                    decoration: InputDecoration(
+                      hintText: '¿Por qué? (opcional) — ej. vuelto mal dado',
+                      isDense: true,
+                      filled: true,
+                      fillColor: AbakoColors.cream,
+                      contentPadding: const EdgeInsets.symmetric(
+                        horizontal: 12,
+                        vertical: 11,
+                      ),
+                      border: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(10),
+                        borderSide: const BorderSide(
+                          color: AbakoColors.inputBorder,
+                          width: 1.5,
+                        ),
+                      ),
                     ),
                   ),
-                ),
+                ],
+                if (sinConteo) ...[
+                  const SizedBox(height: 6),
+                  Container(
+                    padding: const EdgeInsets.all(12),
+                    decoration: BoxDecoration(
+                      color: AbakoColors.statusAgotadoBg,
+                      borderRadius: BorderRadius.circular(10),
+                    ),
+                    child: Text(
+                      'No contaste ningún billete. Si cerrás así, se registra un faltante de ${fmtPesos(esperado)}.',
+                      style: GoogleFonts.plusJakartaSans(
+                        fontSize: 13,
+                        fontWeight: FontWeight.w600,
+                        color: AbakoColors.statusAgotadoText,
+                      ),
+                    ),
+                  ),
+                ],
+                if (!sinConteo)
+                  _separarGanancia(
+                    ganancia: widget.ganancia,
+                    digital: _totalDigital,
+                    contado: contado,
+                    controller: separarCtrl,
+                    onChanged: () => setDialog(() {}),
+                  ),
               ],
-            ],
+            ),
           ),
         ),
         actions: [
@@ -921,15 +1067,108 @@ class _CajaAbiertaCardState extends State<_CajaAbiertaCard> {
         ],
       ),
     );
+    // notaCtrl/separarCtrl no se hace dispose acá: el diálogo todavía lo usa durante la
+    // animación de salida, y sin listeners lo libera el GC.
+    final nota = notaCtrl.text.trim();
+    final separada = sinConteo
+        ? 0.0
+        : parseMoney(separarCtrl.text).clamp(0, contado).toDouble();
     if (confirmar != true || !mounted) return;
 
     setState(() => _cerrando = true);
     try {
-      await widget.onCerrar(_esperado, _totalContado);
+      await widget.onCerrar(
+        esperado,
+        contado,
+        nota.isEmpty ? null : nota,
+        separada,
+      );
       if (mounted) mostrarSnack(context, 'Caja cerrada');
     } finally {
       if (mounted) setState(() => _cerrando = false);
     }
+  }
+
+  /// Bloque "Separar ganancia" del diálogo de cierre: cuánto sale del cajón
+  /// (sugerido con [gananciaASeparar], editable) y con cuánto abre mañana.
+  Widget _separarGanancia({
+    required double ganancia,
+    required double digital,
+    required double contado,
+    required TextEditingController controller,
+    required VoidCallback onChanged,
+  }) {
+    final separar = parseMoney(controller.text).clamp(0, contado).toDouble();
+    final explicacion = ganancia <= 0
+        ? 'No hubo ganancia para separar.'
+        : digital >= ganancia
+        ? 'Ganancia ${fmtPesos(ganancia)}: ya entró ${fmtPesos(digital)} '
+              'por digital, no hace falta sacar efectivo.'
+        : 'Ganancia ${fmtPesos(ganancia)} − digital ${fmtPesos(digital)} '
+              '= sacar ${fmtPesos(ganancia - digital)} del cajón.';
+    return Container(
+      margin: const EdgeInsets.only(top: 12),
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        color: AbakoColors.statusOkBg,
+        borderRadius: BorderRadius.circular(10),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            'Separar ganancia',
+            style: GoogleFonts.plusJakartaSans(
+              fontSize: 13.5,
+              fontWeight: FontWeight.w700,
+              color: AbakoColors.statusOkText,
+            ),
+          ),
+          const SizedBox(height: 3),
+          Text(
+            explicacion,
+            style: GoogleFonts.plusJakartaSans(
+              fontSize: 12,
+              color: AbakoColors.statusOkText,
+            ),
+          ),
+          const SizedBox(height: 8),
+          TextField(
+            controller: controller,
+            onChanged: (_) => onChanged(),
+            keyboardType: const TextInputType.numberWithOptions(decimal: true),
+            inputFormatters: const [MoneyInputFormatter()],
+            decoration: InputDecoration(
+              hintText: '0',
+              prefixText: 'Sacar del cajón  \$ ',
+              isDense: true,
+              filled: true,
+              fillColor: Colors.white,
+              contentPadding: const EdgeInsets.symmetric(
+                horizontal: 12,
+                vertical: 11,
+              ),
+              border: OutlineInputBorder(
+                borderRadius: BorderRadius.circular(10),
+                borderSide: const BorderSide(
+                  color: AbakoColors.inputBorder,
+                  width: 1.5,
+                ),
+              ),
+            ),
+          ),
+          const SizedBox(height: 8),
+          Text(
+            'Mañana se abre con ${fmtPesos(contado - separar)}',
+            style: GoogleFonts.plusJakartaSans(
+              fontSize: 13,
+              fontWeight: FontWeight.w700,
+              color: AbakoColors.textDark,
+            ),
+          ),
+        ],
+      ),
+    );
   }
 
   @override
@@ -978,19 +1217,19 @@ class _CajaAbiertaCardState extends State<_CajaAbiertaCard> {
               Expanded(
                 child: _MiniStat(
                   label: 'Apertura',
-                  value: _fmtMoney(widget.caja.montoApertura),
+                  value: fmtPesos(widget.caja.montoApertura),
                 ),
               ),
               Expanded(
                 child: _MiniStat(
                   label: 'Efectivo vendido',
-                  value: _fmtMoney(widget.totalEfectivo),
+                  value: fmtPesos(widget.totalEfectivo),
                 ),
               ),
               Expanded(
                 child: _MiniStat(
                   label: 'Esperado en caja',
-                  value: _fmtMoney(_esperado),
+                  value: fmtPesos(_esperado),
                   destacado: true,
                 ),
               ),
@@ -1002,19 +1241,19 @@ class _CajaAbiertaCardState extends State<_CajaAbiertaCard> {
               Expanded(
                 child: _MiniStat(
                   label: 'Tarjeta',
-                  value: _fmtMoney(widget.totalTarjeta),
+                  value: fmtPesos(widget.totalTarjeta),
                 ),
               ),
               Expanded(
                 child: _MiniStat(
                   label: 'Transferencia',
-                  value: _fmtMoney(widget.totalTransferencia),
+                  value: fmtPesos(widget.totalTransferencia),
                 ),
               ),
               Expanded(
                 child: _MiniStat(
                   label: 'Total digital',
-                  value: _fmtMoney(_totalDigital),
+                  value: fmtPesos(_totalDigital),
                   destacado: true,
                 ),
               ),
@@ -1026,13 +1265,13 @@ class _CajaAbiertaCardState extends State<_CajaAbiertaCard> {
               Expanded(
                 child: _MiniStat(
                   label: 'Ganancia',
-                  value: _fmtMoney(widget.ganancia),
+                  value: fmtPesos(widget.ganancia),
                 ),
               ),
               Expanded(
                 child: _MiniStat(
                   label: 'Total (física + digital)',
-                  value: _fmtMoney(_totalGeneral),
+                  value: fmtPesos(_totalGeneral),
                   destacado: true,
                 ),
               ),
@@ -1132,17 +1371,43 @@ class _CajaAbiertaCardState extends State<_CajaAbiertaCard> {
             Builder(
               builder: (context) {
                 final diferencia = _totalContado - _esperado;
-                final negativo = diferencia < 0;
-                return Text(
-                  diferencia == 0
-                      ? 'Coincide con lo esperado'
-                      : '${negativo ? 'Falta' : 'Sobra'} ${_fmtMoney(diferencia.abs())}',
-                  style: GoogleFonts.plusJakartaSans(
-                    fontSize: 13,
-                    fontWeight: FontWeight.w700,
-                    color: diferencia == 0
-                        ? AbakoColors.statusOkText
-                        : AbakoColors.statusAgotadoText,
+                final color = _colorDiferencia(diferencia);
+                final explicacion = _coincide(diferencia)
+                    ? 'Coincide con lo esperado.'
+                    : diferencia < 0
+                    ? 'Hay menos plata en el cajón de la que debería.'
+                    : 'Hay más plata en el cajón de la que debería.';
+                return Container(
+                  width: double.infinity,
+                  padding: const EdgeInsets.all(12),
+                  decoration: BoxDecoration(
+                    color: _fondoDiferencia(diferencia),
+                    borderRadius: BorderRadius.circular(10),
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        '${_textoDiferencia(diferencia)} · $explicacion',
+                        style: GoogleFonts.plusJakartaSans(
+                          fontSize: 13,
+                          fontWeight: FontWeight.w700,
+                          color: color,
+                        ),
+                      ),
+                      if (!_coincide(diferencia)) ...[
+                        const SizedBox(height: 4),
+                        Text(
+                          'Podés cerrar así: la diferencia queda registrada. '
+                          'No cargues un retiro o ingreso solo para que dé '
+                          'exacto.',
+                          style: GoogleFonts.plusJakartaSans(
+                            fontSize: 12,
+                            color: color,
+                          ),
+                        ),
+                      ],
+                    ],
                   ),
                 );
               },
@@ -1247,7 +1512,7 @@ class _ConteoEfectivoState extends State<_ConteoEfectivo> {
             ),
             const Spacer(),
             Text(
-              _fmtMoney(_total),
+              fmtPesos(_total),
               style: GoogleFonts.bricolageGrotesque(
                 fontWeight: FontWeight.w700,
                 fontSize: 16,
@@ -1284,7 +1549,7 @@ class _FilaDenominacion extends StatelessWidget {
           SizedBox(
             width: 74,
             child: Text(
-              _fmtMoney(denominacion),
+              fmtPesos(denominacion),
               style: GoogleFonts.plusJakartaSans(
                 fontSize: 13,
                 fontWeight: FontWeight.w600,
@@ -1337,7 +1602,7 @@ class _FilaDenominacion extends StatelessWidget {
             child: Align(
               alignment: Alignment.centerRight,
               child: Text(
-                _fmtMoney(denominacion * _cantidad),
+                fmtPesos(denominacion * _cantidad),
                 style: GoogleFonts.plusJakartaSans(
                   fontSize: 12.5,
                   color: AbakoColors.textFaint,
@@ -1432,7 +1697,7 @@ class _MovimientoCajaTile extends StatelessWidget {
           ),
           const SizedBox(width: 10),
           Text(
-            '${movimiento.esIngreso ? '+' : '-'}${_fmtMoney(movimiento.monto)}',
+            '${movimiento.esIngreso ? '+' : '-'}${fmtPesos(movimiento.monto)}',
             style: GoogleFonts.plusJakartaSans(
               fontSize: 13,
               fontWeight: FontWeight.w700,
@@ -1447,7 +1712,12 @@ class _MovimientoCajaTile extends StatelessWidget {
 
 /// Diálogo chico para registrar un ingreso o retiro manual de efectivo.
 class _MovimientoCajaDialog extends StatefulWidget {
-  const _MovimientoCajaDialog();
+  const _MovimientoCajaDialog({this.diferenciaActual});
+  // Contado - esperado si ya se empezó a contar billetes. Sirve para mostrar
+  // cómo queda la diferencia con este movimiento: cargar un retiro cuando
+  // sobraba plata la duplicaba (sobra $5.000 → sobra $10.000) y nadie se
+  // daba cuenta hasta cerrar.
+  final double? diferenciaActual;
 
   @override
   State<_MovimientoCajaDialog> createState() => _MovimientoCajaDialogState();
@@ -1463,6 +1733,38 @@ class _MovimientoCajaDialogState extends State<_MovimientoCajaDialog> {
     _montoCtrl.dispose();
     _motivoCtrl.dispose();
     super.dispose();
+  }
+
+  Widget _vistaPreviaDiferencia(double antes, double monto) {
+    // El conteo no cambia solo: un retiro baja lo esperado, así que la
+    // diferencia sube; un ingreso la baja.
+    final despues = _tipo == 'retiro' ? antes + monto : antes - monto;
+    final empeora = despues.abs() > antes.abs() + 0.5;
+    final color = empeora
+        ? AbakoColors.statusAgotadoText
+        : _colorDiferencia(despues);
+    return Container(
+      width: double.infinity,
+      margin: const EdgeInsets.only(top: 10),
+      padding: const EdgeInsets.all(11),
+      decoration: BoxDecoration(
+        color: empeora
+            ? AbakoColors.statusAgotadoBg
+            : _fondoDiferencia(despues),
+        borderRadius: BorderRadius.circular(10),
+      ),
+      child: Text(
+        'Con el conteo actual la diferencia pasa de '
+        '${_textoDiferencia(antes)} a ${_textoDiferencia(despues)}.'
+        '${_tipo == 'retiro' ? ' Si ya contaste esos billetes, sacalos del conteo.' : ''}'
+        '${empeora ? ' Revisá si no es al revés.' : ''}',
+        style: GoogleFonts.plusJakartaSans(
+          fontSize: 12.5,
+          fontWeight: FontWeight.w600,
+          color: color,
+        ),
+      ),
+    );
   }
 
   @override
@@ -1506,6 +1808,18 @@ class _MovimientoCajaDialogState extends State<_MovimientoCajaDialog> {
                 ),
               ],
             ),
+            const SizedBox(height: 8),
+            Text(
+              _tipo == 'retiro'
+                  ? 'Sacás plata del cajón (ej. pagarle a un proveedor). '
+                        'Baja lo esperado en caja.'
+                  : 'Ponés plata en el cajón (ej. cambio). '
+                        'Sube lo esperado en caja.',
+              style: GoogleFonts.plusJakartaSans(
+                fontSize: 12,
+                color: AbakoColors.textFaint,
+              ),
+            ),
             const SizedBox(height: 14),
             TextField(
               controller: _montoCtrl,
@@ -1533,6 +1847,8 @@ class _MovimientoCajaDialogState extends State<_MovimientoCajaDialog> {
                 ),
               ),
             ),
+            if (widget.diferenciaActual != null && monto > 0)
+              _vistaPreviaDiferencia(widget.diferenciaActual!, monto),
             const SizedBox(height: 10),
             TextField(
               controller: _motivoCtrl,
@@ -1664,9 +1980,8 @@ class _ResumenDiferenciasCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final total = historial.fold(0.0, (t, c) => t + (c.diferencia ?? 0));
     final conDiferencia = historial
-        .where((c) => (c.diferencia ?? 0) != 0)
+        .where((c) => !_coincide(c.diferencia ?? 0))
         .length;
-    final ok = total == 0;
     return _Card(
       child: Row(
         children: [
@@ -1692,17 +2007,13 @@ class _ResumenDiferenciasCard extends StatelessWidget {
                 ),
                 const SizedBox(height: 3),
                 Text(
-                  ok
-                      ? _fmtMoney(0)
-                      : '${total < 0 ? 'Falta' : 'Sobra'} ${_fmtMoney(total.abs())}',
+                  _coincide(total) ? fmtPesos(0) : _textoDiferencia(total),
                   style: GoogleFonts.bricolageGrotesque(
                     fontWeight: FontWeight.w700,
                     fontSize: 15,
-                    color: ok
+                    color: _coincide(total)
                         ? AbakoColors.textDark
-                        : (total < 0
-                              ? AbakoColors.statusAgotadoText
-                              : AbakoColors.statusOkText),
+                        : _colorDiferencia(total),
                   ),
                 ),
               ],
@@ -1727,8 +2038,10 @@ class _CajaHistorialTile extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final diferencia = caja.diferencia ?? 0;
-    final negativo = diferencia < 0;
-    final ok = diferencia == 0;
+    final separada = _gananciaSeparadaDe(movimientos);
+    final manuales = movimientos
+        .where((m) => m.motivo != motivoGananciaSeparada)
+        .toList();
     return Container(
       margin: const EdgeInsets.only(bottom: 10),
       padding: const EdgeInsets.all(14),
@@ -1754,7 +2067,7 @@ class _CajaHistorialTile extends StatelessWidget {
                 ),
                 const SizedBox(height: 2),
                 Text(
-                  'Apertura ${_fmtMoney(caja.montoApertura)} · Esperado ${_fmtMoney(caja.montoCierreEsperado ?? 0)} · Real ${_fmtMoney(caja.montoCierreReal ?? 0)}',
+                  'Apertura ${fmtPesos(caja.montoApertura)} · Esperado ${fmtPesos(caja.montoCierreEsperado ?? 0)} · Real ${fmtPesos(caja.montoCierreReal ?? 0)}',
                   style: GoogleFonts.plusJakartaSans(
                     fontSize: 11.5,
                     color: AbakoColors.textFaint,
@@ -1762,17 +2075,40 @@ class _CajaHistorialTile extends StatelessWidget {
                 ),
                 const SizedBox(height: 2),
                 Text(
-                  'Ganancia ${_fmtMoney(ganancia)}',
+                  'Ganancia ${fmtPesos(ganancia)}',
                   style: GoogleFonts.plusJakartaSans(
                     fontSize: 11.5,
                     fontWeight: FontWeight.w600,
                     color: AbakoColors.accentGreen,
                   ),
                 ),
-                if (movimientos.isNotEmpty) ...[
+                if (caja.notas?.isNotEmpty == true) ...[
                   const SizedBox(height: 2),
                   Text(
-                    '${movimientos.length} movimiento${movimientos.length == 1 ? '' : 's'} manual${movimientos.length == 1 ? '' : 'es'} de caja',
+                    caja.notas!,
+                    style: GoogleFonts.plusJakartaSans(
+                      fontSize: 11.5,
+                      fontStyle: FontStyle.italic,
+                      color: AbakoColors.textLabel,
+                    ),
+                  ),
+                ],
+                if (separada > 0) ...[
+                  const SizedBox(height: 2),
+                  Text(
+                    'Ganancia separada ${fmtPesos(separada)} · '
+                    'quedó ${fmtPesos((caja.montoCierreReal ?? 0) - separada)} '
+                    'en el cajón',
+                    style: GoogleFonts.plusJakartaSans(
+                      fontSize: 11.5,
+                      color: AbakoColors.textLabel,
+                    ),
+                  ),
+                ],
+                if (manuales.isNotEmpty) ...[
+                  const SizedBox(height: 2),
+                  Text(
+                    '${manuales.length} movimiento${manuales.length == 1 ? '' : 's'} manual${manuales.length == 1 ? '' : 'es'} de caja',
                     style: GoogleFonts.plusJakartaSans(
                       fontSize: 11.5,
                       color: AbakoColors.textFaint,
@@ -1785,19 +2121,15 @@ class _CajaHistorialTile extends StatelessWidget {
           Container(
             padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 5),
             decoration: BoxDecoration(
-              color: ok ? AbakoColors.statusOkBg : AbakoColors.statusAgotadoBg,
+              color: _fondoDiferencia(diferencia),
               borderRadius: BorderRadius.circular(7),
             ),
             child: Text(
-              ok
-                  ? 'Exacto'
-                  : '${negativo ? 'Falta' : 'Sobra'} ${_fmtMoney(diferencia.abs())}',
+              _textoDiferencia(diferencia),
               style: GoogleFonts.plusJakartaSans(
                 fontSize: 11.5,
                 fontWeight: FontWeight.w700,
-                color: ok
-                    ? AbakoColors.statusOkText
-                    : AbakoColors.statusAgotadoText,
+                color: _colorDiferencia(diferencia),
               ),
             ),
           ),
