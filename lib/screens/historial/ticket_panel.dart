@@ -6,6 +6,7 @@ import 'package:uuid/uuid.dart';
 import '../../db.dart';
 import '../../theme/abako_colors.dart';
 import '../../utils/app_snackbar.dart';
+import '../../utils/caja_anulacion.dart';
 import '../../utils/formato.dart';
 import '../../utils/product_avatar.dart';
 import 'historial_comun.dart';
@@ -109,7 +110,9 @@ class _TicketPanelState extends State<TicketPanel> {
     setState(() => _guardando = true);
     try {
       final ahora = DateTime.now().toIso8601String();
+      final devolucion = await devolucionPorAnulacion(widget.ventaId);
       await db.writeTransaction((tx) async {
+        await devolucion?.registrar(tx.execute, ahora);
         for (final l in lineas) {
           await tx.execute(
             '''INSERT INTO movimientos_stock
@@ -129,7 +132,14 @@ class _TicketPanelState extends State<TicketPanel> {
           widget.ventaId,
         ]);
       });
-      if (mounted) mostrarSnack(context, 'Venta anulada');
+      if (mounted) {
+        mostrarSnack(
+          context,
+          devolucion == null
+              ? 'Venta anulada'
+              : 'Venta anulada · se descontaron ${fmtPesos(devolucion.monto)} del efectivo de la caja',
+        );
+      }
     } finally {
       if (mounted) setState(() => _guardando = false);
     }
