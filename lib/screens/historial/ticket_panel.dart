@@ -260,7 +260,7 @@ class _TicketPanelState extends State<TicketPanel> {
             ],
           ),
           const SizedBox(height: 14),
-          const Divider(height: 1, color: Color(0xFFECEAE3)),
+          Divider(height: 1, color: AbakoColors.cardBorder),
           const SizedBox(height: 6),
           if (lineas.isEmpty)
             Padding(
@@ -360,7 +360,7 @@ class _TicketPanelState extends State<TicketPanel> {
             style: OutlinedButton.styleFrom(
               foregroundColor: AbakoColors.textDark,
               minimumSize: const Size.fromHeight(46),
-              side: const BorderSide(
+              side: BorderSide(
                 color: AbakoColors.inputBorder,
                 width: 1.5,
               ),
@@ -459,7 +459,7 @@ class _LineaTicketRow extends StatelessWidget {
               icon: const Icon(Icons.manage_search_rounded, size: 19),
               style: IconButton.styleFrom(
                 foregroundColor: AbakoColors.textLabel,
-                side: const BorderSide(
+                side: BorderSide(
                   color: AbakoColors.inputBorder,
                   width: 1.5,
                 ),
@@ -503,7 +503,7 @@ class TicketPage extends StatelessWidget {
         padding: const EdgeInsets.all(16),
         child: Container(
           decoration: BoxDecoration(
-            color: Colors.white,
+            color: AbakoColors.surface,
             borderRadius: BorderRadius.circular(16),
           ),
           child: TicketPanel(

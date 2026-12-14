@@ -135,7 +135,7 @@ class _ConteoPageState extends State<ConteoPage> {
     final ok = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
-        backgroundColor: Colors.white,
+        backgroundColor: AbakoColors.surface,
         title: Text(
           conDiferencia == 0 ? '¿Cerrar el conteo?' : '¿Aplicar los ajustes?',
           style: txtDisplay(19, weight: FontWeight.w600),
@@ -187,7 +187,7 @@ class _ConteoPageState extends State<ConteoPage> {
     final ok = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
-        backgroundColor: Colors.white,
+        backgroundColor: AbakoColors.surface,
         title: Text(
           '¿Cancelar el conteo?',
           style: txtDisplay(19, weight: FontWeight.w600),
@@ -293,7 +293,7 @@ class _ConteoPageState extends State<ConteoPage> {
     final contados = productos.where((p) => _cantidadDe(p.id) != null).length;
     Widget pestana(String label, bool activa, VoidCallback onTap) => Expanded(
       child: Material(
-        color: activa ? Colors.white : Colors.transparent,
+        color: activa ? AbakoColors.surface : Colors.transparent,
         borderRadius: BorderRadius.circular(9),
         child: InkWell(
           onTap: onTap,
@@ -320,7 +320,7 @@ class _ConteoPageState extends State<ConteoPage> {
                   style: txtBody(14, weight: FontWeight.w700),
                 ),
               ),
-              const Icon(
+              Icon(
                 Icons.visibility_off_outlined,
                 size: 16,
                 color: AbakoColors.textMuted,
@@ -338,7 +338,7 @@ class _ConteoPageState extends State<ConteoPage> {
             child: LinearProgressIndicator(
               value: productos.isEmpty ? 0 : contados / productos.length,
               minHeight: 8,
-              backgroundColor: const Color(0xFFECEAE3),
+              backgroundColor: AbakoColors.cardBorder,
               color: AbakoColors.accentGreen,
             ),
           ),
@@ -393,18 +393,18 @@ class _ConteoPageState extends State<ConteoPage> {
                   prefixIcon: const Icon(Icons.search, size: 20),
                   isDense: true,
                   filled: true,
-                  fillColor: Colors.white,
+                  fillColor: AbakoColors.campo,
                   contentPadding: const EdgeInsets.symmetric(vertical: 12),
                   border: OutlineInputBorder(
                     borderRadius: BorderRadius.circular(12),
-                    borderSide: const BorderSide(
+                    borderSide: BorderSide(
                       color: AbakoColors.inputBorder,
                       width: 1.5,
                     ),
                   ),
                   enabledBorder: OutlineInputBorder(
                     borderRadius: BorderRadius.circular(12),
-                    borderSide: const BorderSide(
+                    borderSide: BorderSide(
                       color: AbakoColors.inputBorder,
                       width: 1.5,
                     ),
@@ -428,7 +428,7 @@ class _ConteoPageState extends State<ConteoPage> {
         Expanded(
           child: Container(
             decoration: BoxDecoration(
-              color: Colors.white,
+              color: AbakoColors.surface,
               borderRadius: BorderRadius.circular(16),
             ),
             clipBehavior: Clip.antiAlias,
@@ -448,7 +448,7 @@ class _ConteoPageState extends State<ConteoPage> {
                     ),
                     itemCount: visibles.length,
                     separatorBuilder: (_, _) =>
-                        const Divider(height: 1, color: Color(0xFFF0EEE8)),
+                        Divider(height: 1, color: AbakoColors.divisor),
                     itemBuilder: (context, i) {
                       final p = visibles[i];
                       return _FilaConteo(
@@ -558,7 +558,7 @@ class _ConteoPageState extends State<ConteoPage> {
         Expanded(
           child: Container(
             decoration: BoxDecoration(
-              color: Colors.white,
+              color: AbakoColors.surface,
               borderRadius: BorderRadius.circular(16),
             ),
             clipBehavior: Clip.antiAlias,
@@ -636,7 +636,7 @@ class _ConteoPageState extends State<ConteoPage> {
                 else
                   for (final i in diferencias) ...[
                     fila(i),
-                    const Divider(height: 1, color: Color(0xFFF0EEE8)),
+                    Divider(height: 1, color: AbakoColors.divisor),
                   ],
               ],
             ),
@@ -663,7 +663,7 @@ class _ConteoPageState extends State<ConteoPage> {
                   onPressed: () => setState(() => _revisando = false),
                   style: OutlinedButton.styleFrom(
                     foregroundColor: AbakoColors.textLabel,
-                    side: const BorderSide(
+                    side: BorderSide(
                       color: AbakoColors.inputBorder,
                       width: 1.5,
                     ),
@@ -792,7 +792,7 @@ class _FilaConteoState extends State<_FilaConteo> {
             padding: EdgeInsets.zero,
             backgroundColor: AbakoColors.cream,
             foregroundColor: AbakoColors.textLabel,
-            side: const BorderSide(color: AbakoColors.inputBorder, width: 1.5),
+            side: BorderSide(color: AbakoColors.inputBorder, width: 1.5),
             shape: RoundedRectangleBorder(
               borderRadius: BorderRadius.circular(10),
             ),
@@ -855,7 +855,7 @@ class _FilaConteoState extends State<_FilaConteo> {
                   ),
                   focusedBorder: OutlineInputBorder(
                     borderRadius: BorderRadius.circular(10),
-                    borderSide: const BorderSide(
+                    borderSide: BorderSide(
                       color: AbakoColors.accentGreen,
                       width: 2,
                     ),

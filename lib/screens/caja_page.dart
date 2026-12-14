@@ -750,7 +750,7 @@ class _CajaAbiertaVistaState extends State<_CajaAbiertaVista> {
     final confirmar = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
-        backgroundColor: Colors.white,
+        backgroundColor: AbakoColors.surface,
         title: Text(
           '¿Cerrar la caja?',
           style: txtDisplay(19, weight: FontWeight.w600),
@@ -996,11 +996,11 @@ InputDecoration _decoracionCampo(
   contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
   border: OutlineInputBorder(
     borderRadius: BorderRadius.circular(10),
-    borderSide: const BorderSide(color: AbakoColors.inputBorder, width: 1.5),
+    borderSide: BorderSide(color: AbakoColors.inputBorder, width: 1.5),
   ),
   enabledBorder: OutlineInputBorder(
     borderRadius: BorderRadius.circular(10),
-    borderSide: const BorderSide(color: AbakoColors.inputBorder, width: 1.5),
+    borderSide: BorderSide(color: AbakoColors.inputBorder, width: 1.5),
   ),
 );
 
@@ -1086,8 +1086,8 @@ class _Encabezado extends StatelessWidget {
             onPressed: onMovimiento,
             style: OutlinedButton.styleFrom(
               foregroundColor: AbakoColors.textLabel,
-              backgroundColor: Colors.white,
-              side: const BorderSide(color: Color(0xFFD6D2C7), width: 1.5),
+              backgroundColor: AbakoColors.surface,
+              side: BorderSide(color: AbakoColors.bordeFuerte, width: 1.5),
               minimumSize: const Size(0, 44),
               padding: const EdgeInsets.symmetric(horizontal: 16),
               shape: RoundedRectangleBorder(
@@ -1105,10 +1105,10 @@ class _Encabezado extends StatelessWidget {
             onPressed: onMovimiento,
             tooltip: 'Ingreso / Retiro',
             style: IconButton.styleFrom(
-              backgroundColor: Colors.white,
+              backgroundColor: AbakoColors.surface,
               foregroundColor: AbakoColors.textLabel,
               minimumSize: const Size(46, 46),
-              side: const BorderSide(color: Color(0xFFD6D2C7), width: 1.5),
+              side: BorderSide(color: AbakoColors.bordeFuerte, width: 1.5),
               shape: RoundedRectangleBorder(
                 borderRadius: BorderRadius.circular(12),
               ),
@@ -1139,7 +1139,7 @@ class _HeroVendido extends StatelessWidget {
   static const _cEfectivo = Color(0xFF6FD39B);
   static const _cTransf = Color(0xFF8EC3DA);
   static const _cTarjeta = Color(0xFFE8C27A);
-  static const _muted = AbakoColors.onPanelMuted;
+  static Color get _muted => AbakoColors.onPanelMuted;
 
   @override
   Widget build(BuildContext context) {
@@ -1185,7 +1185,7 @@ class _HeroVendido extends StatelessWidget {
         const SizedBox(width: 6),
         Text(
           '${p.$1} ${fmtPesos(p.$2)}',
-          style: txtBody(13, color: const Color(0xFFDCEBE2)),
+          style: txtBody(13, color: AbakoColors.verdeSuave),
         ),
       ],
     );
@@ -1388,7 +1388,7 @@ class _CajonCard extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          const _TituloTarjeta(
+          _TituloTarjeta(
             icono: Icons.payments_outlined,
             colorIcono: AbakoColors.statusOkText,
             fondoIcono: AbakoColors.statusOkBg,
@@ -1408,7 +1408,7 @@ class _CajonCard extends StatelessWidget {
             fmtPesos(retiros),
             color: retiros > 0 ? AbakoColors.statusAgotadoText : null,
           ),
-          const Divider(height: 8, color: Color(0xFFECEAE3)),
+          Divider(height: 8, color: AbakoColors.cardBorder),
           const SizedBox(height: 6),
           Row(
             crossAxisAlignment: CrossAxisAlignment.baseline,
@@ -1552,7 +1552,7 @@ class _DigitalCard extends StatelessWidget {
           _TituloTarjeta(
             icono: Icons.credit_card,
             colorIcono: const Color(0xFF2F6F8C),
-            fondoIcono: const Color(0xFFE3EFF5),
+            fondoIcono: AbakoColors.infoBg,
             titulo: 'Digital · ${fmtPesos(total)}',
             bajada:
                 'No pasa por el cajón. Tildá cada cobro cuando lo veas en '
@@ -1575,8 +1575,8 @@ class _DigitalCard extends StatelessWidget {
                 borderRadius: BorderRadius.circular(8),
                 child: Container(
                   constraints: const BoxConstraints(minHeight: 52),
-                  decoration: const BoxDecoration(
-                    border: Border(top: BorderSide(color: Color(0xFFF0EEE8))),
+                  decoration: BoxDecoration(
+                    border: Border(top: BorderSide(color: AbakoColors.divisor)),
                   ),
                   child: Row(
                     children: [
@@ -1690,7 +1690,7 @@ class _ConteoCard extends StatelessWidget {
               onCambiarCantidad: (cant) => onCambiarCantidad(d, cant),
               onTipeado: onTipeado,
             ),
-          const Divider(height: 22, color: Color(0xFFECEAE3)),
+          Divider(height: 22, color: AbakoColors.cardBorder),
           Row(
             crossAxisAlignment: CrossAxisAlignment.baseline,
             textBaseline: TextBaseline.alphabetic,
@@ -1859,8 +1859,8 @@ class _BarraCierre extends StatelessWidget {
   Widget build(BuildContext context) {
     return Container(
       padding: const EdgeInsets.fromLTRB(16, 10, 16, 12),
-      decoration: const BoxDecoration(
-        color: Colors.white,
+      decoration: BoxDecoration(
+        color: AbakoColors.surface,
         border: Border(top: BorderSide(color: AbakoColors.inputBorder)),
       ),
       child: Row(
@@ -1930,7 +1930,7 @@ class _FilaDenominacion extends StatelessWidget {
             padding: EdgeInsets.zero,
             backgroundColor: AbakoColors.cream,
             foregroundColor: AbakoColors.textLabel,
-            side: const BorderSide(color: AbakoColors.inputBorder, width: 1.5),
+            side: BorderSide(color: AbakoColors.inputBorder, width: 1.5),
             shape: RoundedRectangleBorder(
               borderRadius: BorderRadius.circular(9),
             ),
@@ -2004,7 +2004,7 @@ class _CajasDuplicadasAviso extends StatelessWidget {
       ),
       child: Row(
         children: [
-          const Icon(
+          Icon(
             Icons.error_outline,
             color: AbakoColors.statusAgotadoText,
             size: 18,
@@ -2088,7 +2088,7 @@ class _AbrirCajaCardState extends State<_AbrirCajaCard> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          const _TituloTarjeta(
+          _TituloTarjeta(
             icono: Icons.lock_open_outlined,
             colorIcono: AbakoColors.statusOkText,
             fondoIcono: AbakoColors.statusOkBg,
@@ -2203,7 +2203,7 @@ class _SepararGanancia extends StatelessWidget {
             decoration: _decoracionCampo(
               '0',
               prefijo: 'Sacar del cajón  \$ ',
-            ).copyWith(fillColor: Colors.white),
+            ).copyWith(fillColor: AbakoColors.campo),
           ),
           const SizedBox(height: 8),
           Text(
@@ -2283,7 +2283,7 @@ class _MovimientoCajaDialogState extends State<_MovimientoCajaDialog> {
     final monto = parseMoney(_montoCtrl.text);
     final motivos = _tipo == 'retiro' ? _motivosRetiro : _motivosIngreso;
     return AlertDialog(
-      backgroundColor: Colors.white,
+      backgroundColor: AbakoColors.surface,
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
       title: Text(
         'Ingreso / Retiro',
@@ -2778,8 +2778,8 @@ class _FilaCaja extends StatelessWidget {
     }
 
     return DecoratedBox(
-      decoration: const BoxDecoration(
-        border: Border(top: BorderSide(color: Color(0xFFF0EEE8))),
+      decoration: BoxDecoration(
+        border: Border(top: BorderSide(color: AbakoColors.divisor)),
       ),
       child: Column(
         children: [
@@ -2865,8 +2865,8 @@ class _FilaCaja extends StatelessWidget {
                 onPressed: onMarcarError,
                 style: OutlinedButton.styleFrom(
                   foregroundColor: AbakoColors.textLabel,
-                  backgroundColor: Colors.white,
-                  side: const BorderSide(
+                  backgroundColor: AbakoColors.surface,
+                  side: BorderSide(
                     color: AbakoColors.inputBorder,
                     width: 1.5,
                   ),

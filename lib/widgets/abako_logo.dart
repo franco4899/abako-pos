@@ -38,7 +38,7 @@ class AbakoLogo extends StatelessWidget {
                           height: size * 0.09,
                           width: double.infinity,
                           decoration: BoxDecoration(
-                            color: Colors.white.withValues(alpha: 0.32),
+                            color: AbakoColors.surface.withValues(alpha: 0.32),
                             borderRadius: BorderRadius.circular(size * 0.05),
                           ),
                         ),
@@ -48,8 +48,8 @@ class AbakoLogo extends StatelessWidget {
                           child: Container(
                             width: size * 0.19,
                             height: size * 0.19,
-                            decoration: const BoxDecoration(
-                              color: Colors.white,
+                            decoration: BoxDecoration(
+                              color: AbakoColors.surface,
                               shape: BoxShape.circle,
                             ),
                           ),

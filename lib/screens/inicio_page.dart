@@ -760,16 +760,16 @@ class _MobileInicio extends StatelessWidget {
 // Piezas
 // ---------------------------------------------------------------------------
 
-TextStyle _display(double size, {FontWeight weight = FontWeight.w700, Color color = AbakoColors.textDark}) =>
+TextStyle _display(double size, {FontWeight weight = FontWeight.w700, Color? color}) =>
     GoogleFonts.bricolageGrotesque(
       fontWeight: weight,
       fontSize: size,
-      color: color,
+      color: color ?? AbakoColors.textDark,
       fontFeatures: const [FontFeature.tabularFigures()],
     );
 
-TextStyle _body(double size, {FontWeight weight = FontWeight.w500, Color color = AbakoColors.textDark}) =>
-    GoogleFonts.plusJakartaSans(fontSize: size, fontWeight: weight, color: color);
+TextStyle _body(double size, {FontWeight weight = FontWeight.w500, Color? color}) =>
+    GoogleFonts.plusJakartaSans(fontSize: size, fontWeight: weight, color: color ?? AbakoColors.textDark);
 
 TextStyle _eyebrow(Color color) =>
     GoogleFonts.plusJakartaSans(fontSize: 12, fontWeight: FontWeight.w700, letterSpacing: 0.7, color: color);
@@ -784,7 +784,7 @@ class _Card extends StatelessWidget {
     return Container(
       padding: EdgeInsets.all(compacto ? 18 : 24),
       decoration: BoxDecoration(
-        color: Colors.white,
+        color: AbakoColors.surface,
         border: Border.all(color: AbakoColors.inputBorder),
         borderRadius: BorderRadius.circular(20),
       ),
@@ -1107,7 +1107,7 @@ class _HeroMovil extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.all(20),
       decoration: BoxDecoration(
-        color: Colors.white,
+        color: AbakoColors.surface,
         borderRadius: BorderRadius.circular(20),
         boxShadow: [
           BoxShadow(color: AbakoColors.panelGreen.withValues(alpha: 0.10), blurRadius: 20, offset: const Offset(0, 6)),
@@ -1221,7 +1221,7 @@ class _CajaCard extends StatelessWidget {
       case null:
         return const _Card(child: Center(child: CircularProgressIndicator()));
       case _EstadoCaja.sinAbrir:
-        badge = const _Badge(texto: 'Sin abrir', bg: AbakoColors.statusBajoBg, fg: AbakoColors.statusBajoText);
+        badge = _Badge(texto: 'Sin abrir', bg: AbakoColors.statusBajoBg, fg: AbakoColors.statusBajoText);
         cuerpo = [
           Text('Todavía no abriste la caja hoy.', style: _body(15, weight: FontWeight.w600)),
           const SizedBox(height: 6),
@@ -1230,7 +1230,7 @@ class _CajaCard extends StatelessWidget {
         boton = 'Abrir caja';
         botonPrincipal = true;
       case _EstadoCaja.sinCerrar:
-        badge = const _Badge(texto: 'Sin cerrar', bg: AbakoColors.statusAgotadoBg, fg: AbakoColors.statusAgotadoText);
+        badge = _Badge(texto: 'Sin cerrar', bg: AbakoColors.statusAgotadoBg, fg: AbakoColors.statusAgotadoText);
         cuerpo = [
           Text('Quedó abierta la caja del ${_fmtDiaMes(info!.desde!)}.', style: _body(15, weight: FontWeight.w600)),
           const SizedBox(height: 6),
@@ -1296,7 +1296,7 @@ class _CajaCard extends StatelessWidget {
               onPressed: () => irASeccion(Secciones.caja),
               style: OutlinedButton.styleFrom(
                 foregroundColor: AbakoColors.textDark,
-                side: const BorderSide(color: AbakoColors.inputBorder, width: 1.5),
+                side: BorderSide(color: AbakoColors.inputBorder, width: 1.5),
                 padding: const EdgeInsets.symmetric(vertical: 15),
                 shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
               ),
@@ -1345,10 +1345,10 @@ class _CajaFranja extends StatelessWidget {
         ),
     };
     return Material(
-      color: Colors.white,
+      color: AbakoColors.surface,
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(16),
-        side: const BorderSide(color: AbakoColors.inputBorder),
+        side: BorderSide(color: AbakoColors.inputBorder),
       ),
       child: InkWell(
         borderRadius: BorderRadius.circular(16),
@@ -1376,7 +1376,7 @@ class _CajaFranja extends StatelessWidget {
                   ],
                 ),
               ),
-              const Icon(Icons.chevron_right, color: AbakoColors.textMuted),
+              Icon(Icons.chevron_right, color: AbakoColors.textMuted),
             ],
           ),
         ),
@@ -1942,7 +1942,7 @@ class _RevisionBanner extends StatelessWidget {
           padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 14),
           child: Row(
             children: [
-              const Icon(Icons.error_outline, color: AbakoColors.statusAgotadoText, size: 20),
+              Icon(Icons.error_outline, color: AbakoColors.statusAgotadoText, size: 20),
               const SizedBox(width: 12),
               Expanded(
                 child: Text(
@@ -1954,7 +1954,7 @@ class _RevisionBanner extends StatelessWidget {
               ),
               Text('Ver', style: _body(13, weight: FontWeight.w700, color: AbakoColors.statusAgotadoText)),
               const SizedBox(width: 2),
-              const Icon(Icons.chevron_right, color: AbakoColors.statusAgotadoText, size: 18),
+              Icon(Icons.chevron_right, color: AbakoColors.statusAgotadoText, size: 18),
             ],
           ),
         ),

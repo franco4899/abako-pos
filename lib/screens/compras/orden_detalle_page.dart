@@ -16,7 +16,7 @@ import 'orden_editor_page.dart';
 import 'recibir_orden_page.dart';
 
 (Color, Color, String) estiloEstadoOrden(String estado) => switch (estado) {
-  'borrador' => (const Color(0xFFE3EFF5), const Color(0xFF24566D), 'Borrador'),
+  'borrador' => (AbakoColors.infoBg, AbakoColors.infoText, 'Borrador'),
   'recibida' => (AbakoColors.statusOkBg, AbakoColors.statusOkText, 'Recibida'),
   'cancelada' => (AbakoColors.surfaceMuted, AbakoColors.textMuted, 'Cancelada'),
   _ => (AbakoColors.statusBajoBg, AbakoColors.statusBajoText, 'Esperando'),
@@ -87,7 +87,7 @@ class _OrdenDetallePageState extends State<OrdenDetallePage> {
     final ok = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
-        backgroundColor: Colors.white,
+        backgroundColor: AbakoColors.surface,
         title: Text(
           '¿Cancelar la orden?',
           style: txtDisplay(19, weight: FontWeight.w600),
@@ -163,7 +163,7 @@ class _OrdenDetallePageState extends State<OrdenDetallePage> {
         label: Text('WhatsApp', style: txtBody(14, weight: FontWeight.w700)),
         style: OutlinedButton.styleFrom(
           foregroundColor: AbakoColors.statusOkText,
-          side: const BorderSide(color: AbakoColors.accentGreen, width: 1.5),
+          side: BorderSide(color: AbakoColors.accentGreen, width: 1.5),
           minimumSize: const Size(0, 46),
           shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(12),
@@ -188,7 +188,7 @@ class _OrdenDetallePageState extends State<OrdenDetallePage> {
           ),
           style: OutlinedButton.styleFrom(
             foregroundColor: AbakoColors.textLabel,
-            side: const BorderSide(color: AbakoColors.inputBorder, width: 1.5),
+            side: BorderSide(color: AbakoColors.inputBorder, width: 1.5),
             minimumSize: const Size(0, 46),
             shape: RoundedRectangleBorder(
               borderRadius: BorderRadius.circular(12),
@@ -277,9 +277,9 @@ class _OrdenDetallePageState extends State<OrdenDetallePage> {
                   for (final l in _lineas)
                     Container(
                       padding: const EdgeInsets.symmetric(vertical: 10),
-                      decoration: const BoxDecoration(
+                      decoration: BoxDecoration(
                         border: Border(
-                          top: BorderSide(color: Color(0xFFF0EEE8)),
+                          top: BorderSide(color: AbakoColors.divisor),
                         ),
                       ),
                       child: Row(
@@ -311,7 +311,7 @@ class _OrdenDetallePageState extends State<OrdenDetallePage> {
                         ],
                       ),
                     ),
-                  const Divider(height: 20, color: Color(0xFFECEAE3)),
+                  Divider(height: 20, color: AbakoColors.cardBorder),
                   Row(
                     children: [
                       Expanded(
@@ -345,7 +345,7 @@ Future<bool> confirmarEliminarOrden(BuildContext context, OrdenCompra o) async {
   final ok = await showDialog<bool>(
     context: context,
     builder: (ctx) => AlertDialog(
-      backgroundColor: Colors.white,
+      backgroundColor: AbakoColors.surface,
       title: Text(
         '¿Eliminar la orden?',
         style: txtDisplay(19, weight: FontWeight.w600),

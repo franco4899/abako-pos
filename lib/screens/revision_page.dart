@@ -83,7 +83,7 @@ class RevisionPage extends StatelessWidget {
                 child: Column(
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    const Icon(Icons.check_circle_outline, size: 40, color: AbakoColors.statusOkText),
+                    Icon(Icons.check_circle_outline, size: 40, color: AbakoColors.statusOkText),
                     const SizedBox(height: 12),
                     Text('No hay ventas pendientes de revisión.',
                         textAlign: TextAlign.center,
@@ -101,14 +101,14 @@ class RevisionPage extends StatelessWidget {
             itemBuilder: (context, i) {
               final v = ventas[i];
               return Material(
-                color: Colors.white,
+                color: AbakoColors.surface,
                 borderRadius: BorderRadius.circular(14),
                 clipBehavior: Clip.antiAlias,
                 child: InkWell(
                   onTap: () => _abrirDetalle(context, v.id),
                   child: Container(
                     decoration: BoxDecoration(
-                      border: Border.all(color: const Color(0xFFECEAE3)),
+                      border: Border.all(color: AbakoColors.cardBorder),
                       borderRadius: BorderRadius.circular(14),
                     ),
                     child: IntrinsicHeight(
@@ -128,7 +128,7 @@ class RevisionPage extends StatelessWidget {
                                       borderRadius: BorderRadius.circular(10),
                                     ),
                                     alignment: Alignment.center,
-                                    child: const Icon(Icons.error_outline, color: AbakoColors.statusAgotadoText, size: 20),
+                                    child: Icon(Icons.error_outline, color: AbakoColors.statusAgotadoText, size: 20),
                                   ),
                                   const SizedBox(width: 13),
                                   Expanded(
@@ -159,7 +159,7 @@ class RevisionPage extends StatelessWidget {
                                       Text(_fmtMoney(v.total),
                                           style: GoogleFonts.bricolageGrotesque(
                                               fontWeight: FontWeight.w700, fontSize: 15, color: AbakoColors.textDark)),
-                                      const Icon(Icons.chevron_right, color: AbakoColors.textFaint, size: 18),
+                                      Icon(Icons.chevron_right, color: AbakoColors.textFaint, size: 18),
                                     ],
                                   ),
                                 ],

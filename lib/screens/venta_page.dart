@@ -364,6 +364,7 @@ class _VentaPageState extends State<VentaPage> {
       final ventaId = _uuid.v4();
       final ahora = DateTime.now().toIso8601String();
       final total = _total;
+      final unidades = _itemCount;
       final lineas = List<_CartLine>.from(_cart);
 
       await db.writeTransaction((tx) async {
@@ -414,7 +415,7 @@ class _VentaPageState extends State<VentaPage> {
         // popup en vez de la hoja, por quedar arriba en la pila.
         WidgetsBinding.instance.addPostFrameCallback((_) async {
           if (!mounted) return;
-          await mostrarVentaConfirmada(context, total: total);
+          await mostrarVentaConfirmada(context, total: total, unidades: unidades);
           _enfocarBuscador();
         });
       }
@@ -835,7 +836,7 @@ class _ProductTile extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Material(
-      color: Colors.white,
+      color: AbakoColors.surface,
       borderRadius: BorderRadius.circular(14),
       child: InkWell(
         borderRadius: BorderRadius.circular(14),
@@ -843,7 +844,7 @@ class _ProductTile extends StatelessWidget {
         child: Container(
           padding: const EdgeInsets.all(12),
           decoration: BoxDecoration(
-            border: Border.all(color: const Color(0xFFECEAE3)),
+            border: Border.all(color: AbakoColors.cardBorder),
             borderRadius: BorderRadius.circular(14),
           ),
           child: Column(
@@ -907,7 +908,7 @@ class _CategoryChip extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Material(
-      color: selected ? AbakoColors.accentGreen : Colors.white,
+      color: selected ? AbakoColors.accentGreen : AbakoColors.surface,
       borderRadius: BorderRadius.circular(10),
       child: InkWell(
         borderRadius: BorderRadius.circular(10),
@@ -978,7 +979,7 @@ class _SearchField extends StatelessWidget {
             ? 'Buscar producto o escanear código…  (F2)'
             : 'Buscar producto o escanear código…',
         hintStyle: GoogleFonts.plusJakartaSans(color: AbakoColors.placeholder),
-        prefixIcon: const Icon(
+        prefixIcon: Icon(
           Icons.search,
           size: 19,
           color: AbakoColors.textFaint,
@@ -990,25 +991,25 @@ class _SearchField extends StatelessWidget {
               )
             : null,
         filled: true,
-        fillColor: Colors.white,
+        fillColor: AbakoColors.campo,
         contentPadding: const EdgeInsets.symmetric(vertical: 11),
         border: OutlineInputBorder(
           borderRadius: BorderRadius.circular(11),
-          borderSide: const BorderSide(
+          borderSide: BorderSide(
             color: AbakoColors.inputBorder,
             width: 1.5,
           ),
         ),
         enabledBorder: OutlineInputBorder(
           borderRadius: BorderRadius.circular(11),
-          borderSide: const BorderSide(
+          borderSide: BorderSide(
             color: AbakoColors.inputBorder,
             width: 1.5,
           ),
         ),
         focusedBorder: OutlineInputBorder(
           borderRadius: BorderRadius.circular(11),
-          borderSide: const BorderSide(
+          borderSide: BorderSide(
             color: AbakoColors.accentGreen,
             width: 1.5,
           ),
@@ -1278,7 +1279,7 @@ class _TicketPanelState extends State<_TicketPanel> {
           color: AbakoColors.cream,
           border: widget.rounded
               ? null
-              : const Border(left: BorderSide(color: Color(0xFFECEAE3))),
+              : Border(left: BorderSide(color: AbakoColors.cardBorder)),
           borderRadius: widget.rounded
               ? const BorderRadius.vertical(top: Radius.circular(24))
               : BorderRadius.zero,
@@ -1307,7 +1308,7 @@ class _TicketPanelState extends State<_TicketPanel> {
                         onPressed: () => Navigator.of(context).pop(),
                         icon: const Icon(Icons.close, size: 19),
                         style: IconButton.styleFrom(
-                          backgroundColor: const Color(0xFFF1EFE8),
+                          backgroundColor: AbakoColors.divisor,
                         ),
                       ),
                   ],
@@ -1324,7 +1325,7 @@ class _TicketPanelState extends State<_TicketPanel> {
                       vertical: 10,
                     ),
                     decoration: BoxDecoration(
-                      color: Colors.white,
+                      color: AbakoColors.surface,
                       border: Border.all(
                         color: AbakoColors.inputBorder,
                         width: 1.5,
@@ -1333,7 +1334,7 @@ class _TicketPanelState extends State<_TicketPanel> {
                     ),
                     child: Row(
                       children: [
-                        const Icon(
+                        Icon(
                           Icons.person_outline,
                           size: 17,
                           color: AbakoColors.textFaint,
@@ -1365,7 +1366,7 @@ class _TicketPanelState extends State<_TicketPanel> {
                             ),
                           )
                         else
-                          const Icon(
+                          Icon(
                             Icons.chevron_right,
                             size: 17,
                             color: AbakoColors.textFaint,
@@ -1375,7 +1376,7 @@ class _TicketPanelState extends State<_TicketPanel> {
                   ),
                 ),
               ),
-              const Divider(height: 1, color: Color(0xFFF1EFE8)),
+              Divider(height: 1, color: AbakoColors.divisor),
               Expanded(
                 child: SingleChildScrollView(
                   padding: EdgeInsets.only(
@@ -1418,7 +1419,7 @@ class _TicketPanelState extends State<_TicketPanel> {
                                     setState(() => widget.onQuitar(i)),
                               ),
                             ),
-                      const Divider(height: 1, color: Color(0xFFF1EFE8)),
+                      Divider(height: 1, color: AbakoColors.divisor),
                       Padding(
                         padding: const EdgeInsets.fromLTRB(20, 14, 20, 20),
                         child: Column(
@@ -1634,15 +1635,15 @@ InputDecoration _compactDec({String hint = ''}) => InputDecoration(
   contentPadding: const EdgeInsets.symmetric(horizontal: 10, vertical: 9),
   border: OutlineInputBorder(
     borderRadius: BorderRadius.circular(9),
-    borderSide: const BorderSide(color: AbakoColors.inputBorder, width: 1.5),
+    borderSide: BorderSide(color: AbakoColors.inputBorder, width: 1.5),
   ),
   enabledBorder: OutlineInputBorder(
     borderRadius: BorderRadius.circular(9),
-    borderSide: const BorderSide(color: AbakoColors.inputBorder, width: 1.5),
+    borderSide: BorderSide(color: AbakoColors.inputBorder, width: 1.5),
   ),
   focusedBorder: OutlineInputBorder(
     borderRadius: BorderRadius.circular(9),
-    borderSide: const BorderSide(color: AbakoColors.accentGreen, width: 1.5),
+    borderSide: BorderSide(color: AbakoColors.accentGreen, width: 1.5),
   ),
 );
 
@@ -1665,8 +1666,8 @@ class _PagoLineRow extends StatelessWidget {
       margin: const EdgeInsets.only(bottom: 10),
       padding: const EdgeInsets.all(12),
       decoration: BoxDecoration(
-        color: Colors.white,
-        border: Border.all(color: const Color(0xFFECEAE3)),
+        color: AbakoColors.surface,
+        border: Border.all(color: AbakoColors.cardBorder),
         borderRadius: BorderRadius.circular(12),
       ),
       child: Column(
@@ -1791,8 +1792,8 @@ class _TicketLine extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.all(10),
       decoration: BoxDecoration(
-        color: Colors.white,
-        border: Border.all(color: const Color(0xFFECEAE3)),
+        color: AbakoColors.surface,
+        border: Border.all(color: AbakoColors.cardBorder),
         borderRadius: BorderRadius.circular(12),
       ),
       child: Row(
@@ -1887,7 +1888,7 @@ class _TicketLine extends StatelessWidget {
         style: OutlinedButton.styleFrom(
           padding: EdgeInsets.zero,
           backgroundColor: AbakoColors.cream,
-          side: const BorderSide(color: AbakoColors.inputBorder, width: 1.5),
+          side: BorderSide(color: AbakoColors.inputBorder, width: 1.5),
           shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(7)),
         ),
         child: Icon(icon, size: 13, color: AbakoColors.textLabel),
@@ -1945,7 +1946,7 @@ class _ClientePickerSheetState extends State<_ClientePickerSheet> {
     return FractionallySizedBox(
       heightFactor: 0.75,
       child: Container(
-        decoration: const BoxDecoration(
+        decoration: BoxDecoration(
           color: AbakoColors.cream,
           borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
         ),
@@ -1972,7 +1973,7 @@ class _ClientePickerSheetState extends State<_ClientePickerSheet> {
                       onPressed: () => Navigator.of(context).pop(),
                       icon: const Icon(Icons.close, size: 19),
                       style: IconButton.styleFrom(
-                        backgroundColor: const Color(0xFFF1EFE8),
+                        backgroundColor: AbakoColors.divisor,
                       ),
                     ),
                   ],
@@ -1989,31 +1990,31 @@ class _ClientePickerSheetState extends State<_ClientePickerSheet> {
                     hintStyle: GoogleFonts.plusJakartaSans(
                       color: AbakoColors.placeholder,
                     ),
-                    prefixIcon: const Icon(
+                    prefixIcon: Icon(
                       Icons.search,
                       size: 19,
                       color: AbakoColors.textFaint,
                     ),
                     filled: true,
-                    fillColor: Colors.white,
+                    fillColor: AbakoColors.campo,
                     contentPadding: const EdgeInsets.symmetric(vertical: 11),
                     border: OutlineInputBorder(
                       borderRadius: BorderRadius.circular(11),
-                      borderSide: const BorderSide(
+                      borderSide: BorderSide(
                         color: AbakoColors.inputBorder,
                         width: 1.5,
                       ),
                     ),
                     enabledBorder: OutlineInputBorder(
                       borderRadius: BorderRadius.circular(11),
-                      borderSide: const BorderSide(
+                      borderSide: BorderSide(
                         color: AbakoColors.inputBorder,
                         width: 1.5,
                       ),
                     ),
                     focusedBorder: OutlineInputBorder(
                       borderRadius: BorderRadius.circular(11),
-                      borderSide: const BorderSide(
+                      borderSide: BorderSide(
                         color: AbakoColors.accentGreen,
                         width: 1.5,
                       ),

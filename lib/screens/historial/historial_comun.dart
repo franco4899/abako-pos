@@ -83,30 +83,30 @@ IconData iconoMetodo(String metodo) => switch (metodo) {
 TextStyle txtDisplay(
   double size, {
   FontWeight weight = FontWeight.w700,
-  Color color = AbakoColors.textDark,
+  Color? color,
 }) => GoogleFonts.bricolageGrotesque(
   fontWeight: weight,
   fontSize: size,
-  color: color,
+  color: color ?? AbakoColors.textDark,
   fontFeatures: const [FontFeature.tabularFigures()],
 );
 
 TextStyle txtBody(
   double size, {
   FontWeight weight = FontWeight.w500,
-  Color color = AbakoColors.textDark,
+  Color? color,
 }) => GoogleFonts.plusJakartaSans(
   fontSize: size,
   fontWeight: weight,
-  color: color,
+  color: color ?? AbakoColors.textDark,
 );
 
-TextStyle txtEyebrow({Color color = AbakoColors.textLabel}) =>
+TextStyle txtEyebrow({Color? color}) =>
     GoogleFonts.plusJakartaSans(
       fontSize: 11.5,
       fontWeight: FontWeight.w700,
       letterSpacing: 0.7,
-      color: color,
+      color: color ?? AbakoColors.textLabel,
     );
 
 /// Tarjeta blanca de las pantallas rediseñadas.
@@ -125,7 +125,7 @@ class TarjetaHist extends StatelessWidget {
       width: double.infinity,
       padding: padding,
       decoration: BoxDecoration(
-        color: Colors.white,
+        color: AbakoColors.surface,
         borderRadius: BorderRadius.circular(16),
       ),
       child: child,
@@ -154,7 +154,7 @@ class ChipFiltro extends StatelessWidget {
       selected: activo,
       button: true,
       child: Material(
-        color: activo ? AbakoColors.statusOkBg : Colors.white,
+        color: activo ? AbakoColors.statusOkBg : AbakoColors.surface,
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(10),
           side: BorderSide(

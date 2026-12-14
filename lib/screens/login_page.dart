@@ -125,7 +125,7 @@ class _LoginPageState extends State<LoginPage> {
             ],
           ),
           Text(
-            '© 2026 Abako · Hecho para tu negocio',
+            '© 2026 Stock y Ventas · Hecho para tu negocio',
             style: GoogleFonts.plusJakartaSans(
               fontSize: 12,
               color: AbakoColors.creamText.withValues(alpha: 0.5),
@@ -172,10 +172,10 @@ class _LoginPageState extends State<LoginPage> {
                   vertical: 4,
                 ),
                 decoration: BoxDecoration(
-                  color: const Color(0xFFE6F5EC),
+                  color: AbakoColors.statusOkBg,
                   borderRadius: BorderRadius.circular(7),
                 ),
-                child: const Text(
+                child: Text(
                   '▲ 12.4%',
                   style: TextStyle(
                     fontSize: 11,
@@ -280,7 +280,7 @@ class _LoginPageState extends State<LoginPage> {
             child: Container(
               width: double.infinity,
               padding: const EdgeInsets.fromLTRB(24, 26, 24, 30),
-              decoration: const BoxDecoration(
+              decoration: BoxDecoration(
                 color: AbakoColors.cream,
                 borderRadius: BorderRadius.only(
                   topLeft: Radius.circular(22),
@@ -458,7 +458,7 @@ class _LoginPageState extends State<LoginPage> {
       hintText: hint,
       hintStyle: GoogleFonts.plusJakartaSans(color: AbakoColors.placeholder),
       filled: true,
-      fillColor: Colors.white,
+      fillColor: AbakoColors.campo,
       contentPadding: const EdgeInsets.symmetric(
         horizontal: 15,
         vertical: 13,

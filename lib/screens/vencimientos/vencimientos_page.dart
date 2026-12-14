@@ -83,7 +83,7 @@ class _VencimientosPageState extends State<VencimientosPage> {
     final ok = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
-        backgroundColor: Colors.white,
+        backgroundColor: AbakoColors.surface,
         title: Text(
           '¿Sacar del stock?',
           style: txtDisplay(19, weight: FontWeight.w600),
@@ -202,8 +202,8 @@ class _VencimientosPageState extends State<VencimientosPage> {
         'MÁS ADELANTE',
         '${fmtCant(unidades(pronto))} u.',
         'dentro del aviso de cada producto',
-        const Color(0xFFE3EFF5),
-        const Color(0xFF24566D),
+        AbakoColors.infoBg,
+        AbakoColors.infoText,
       ),
     ];
 
@@ -261,7 +261,7 @@ class _VencimientosPageState extends State<VencimientosPage> {
                             ),
                             ..._grupo(
                               'MÁS ADELANTE',
-                              const Color(0xFF24566D),
+                              AbakoColors.infoText,
                               pronto,
                             ),
                           ],
@@ -308,8 +308,8 @@ class _VencimientosPageState extends State<VencimientosPage> {
     return Container(
       constraints: const BoxConstraints(minHeight: 64),
       padding: const EdgeInsets.symmetric(vertical: 10),
-      decoration: const BoxDecoration(
-        border: Border(top: BorderSide(color: Color(0xFFF0EEE8))),
+      decoration: BoxDecoration(
+        border: Border(top: BorderSide(color: AbakoColors.divisor)),
       ),
       child: Row(
         children: [

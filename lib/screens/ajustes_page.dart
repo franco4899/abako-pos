@@ -5,15 +5,17 @@ import 'package:supabase_flutter/supabase_flutter.dart' as sb;
 
 import '../db.dart';
 import '../theme/abako_colors.dart';
+import '../theme/tema_app.dart';
 import '../utils/app_snackbar.dart';
 import '../utils/product_avatar.dart';
 
-const _tabLabels = ['Perfil', 'Datos de la tienda', 'Usuarios', 'Notificaciones'];
+const _tabLabels = ['Perfil', 'Datos de la tienda', 'Usuarios', 'Notificaciones', 'Apariencia'];
 const _tabIcons = [
   Icons.person_outline,
   Icons.storefront_outlined,
   Icons.group_outlined,
   Icons.notifications_outlined,
+  Icons.dark_mode_outlined,
 ];
 
 const _tiendaQuery = 'SELECT * FROM configuracion_tienda ORDER BY creado_en LIMIT 1';
@@ -130,6 +132,7 @@ class _AjustesPageState extends State<AjustesPage> {
                     _TiendaTab(tienda: tienda),
                     _UsuariosTab(perfiles: perfiles, currentUserId: user?.id),
                     _NotificacionesTab(tienda: tienda),
+                    const _AparienciaTab(),
                   ],
                 );
 
@@ -164,7 +167,7 @@ class _DesktopAjustes extends StatelessWidget {
         children: [
           Container(
             width: 240,
-            color: Colors.white,
+            color: AbakoColors.surface,
             padding: const EdgeInsets.fromLTRB(20, 28, 20, 20),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -271,7 +274,7 @@ class _TabChip extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Material(
-      color: selected ? AbakoColors.accentGreen : Colors.white,
+      color: selected ? AbakoColors.accentGreen : AbakoColors.surface,
       borderRadius: BorderRadius.circular(10),
       child: InkWell(
         borderRadius: BorderRadius.circular(10),
@@ -309,8 +312,8 @@ class _SectionCard extends StatelessWidget {
       width: double.infinity,
       padding: const EdgeInsets.all(24),
       decoration: BoxDecoration(
-        color: Colors.white,
-        border: Border.all(color: const Color(0xFFECEAE3)),
+        color: AbakoColors.surface,
+        border: Border.all(color: AbakoColors.cardBorder),
         borderRadius: BorderRadius.circular(16),
       ),
       child: Column(
@@ -341,11 +344,11 @@ InputDecoration _dec(String hint) => InputDecoration(
       fillColor: AbakoColors.cream,
       contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
       border: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(11), borderSide: const BorderSide(color: AbakoColors.inputBorder, width: 1.5)),
+          borderRadius: BorderRadius.circular(11), borderSide: BorderSide(color: AbakoColors.inputBorder, width: 1.5)),
       enabledBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(11), borderSide: const BorderSide(color: AbakoColors.inputBorder, width: 1.5)),
+          borderRadius: BorderRadius.circular(11), borderSide: BorderSide(color: AbakoColors.inputBorder, width: 1.5)),
       focusedBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(11), borderSide: const BorderSide(color: AbakoColors.accentGreen, width: 1.5)),
+          borderRadius: BorderRadius.circular(11), borderSide: BorderSide(color: AbakoColors.accentGreen, width: 1.5)),
     );
 
 Widget _label(String text) => Padding(
@@ -804,6 +807,97 @@ class _NotificacionesTabState extends State<_NotificacionesTab> {
           const SizedBox(height: 20),
           _saveButton(_saving, _guardarUmbral),
         ],
+      ),
+    );
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Apariencia: claro / oscuro (2026-11-21)
+// ---------------------------------------------------------------------------
+
+class _AparienciaTab extends StatelessWidget {
+  const _AparienciaTab();
+
+  @override
+  Widget build(BuildContext context) {
+    final tema = TemaApp.instancia;
+    return ListenableBuilder(
+      listenable: tema,
+      builder: (context, _) => _SectionCard(
+        title: 'Modo de color',
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            for (final (modo, titulo, detalle, icono) in [
+              (ModoTema.automatico, 'Automático', 'Igual que el celular o Windows', Icons.brightness_auto_outlined),
+              (ModoTema.claro, 'Claro', 'Fondo crema, como siempre', Icons.light_mode_outlined),
+              (ModoTema.oscuro, 'Oscuro', 'Más cómodo de noche', Icons.dark_mode_outlined),
+            ])
+              Padding(
+                padding: const EdgeInsets.only(bottom: 10),
+                child: _OpcionTema(
+                  titulo: titulo,
+                  detalle: detalle,
+                  icono: icono,
+                  elegida: tema.modo == modo,
+                  onTap: () => tema.cambiar(modo),
+                ),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _OpcionTema extends StatelessWidget {
+  const _OpcionTema({
+    required this.titulo,
+    required this.detalle,
+    required this.icono,
+    required this.elegida,
+    required this.onTap,
+  });
+  final String titulo;
+  final String detalle;
+  final IconData icono;
+  final bool elegida;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return Material(
+      color: elegida ? AbakoColors.statusOkBg : AbakoColors.surface,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(12),
+        side: BorderSide(color: elegida ? AbakoColors.accentGreen : AbakoColors.inputBorder, width: 1.5),
+      ),
+      child: InkWell(
+        borderRadius: BorderRadius.circular(12),
+        onTap: onTap,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+          child: Row(
+            children: [
+              Icon(icono, size: 22, color: elegida ? AbakoColors.statusOkText : AbakoColors.textMuted),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(titulo,
+                        style: GoogleFonts.plusJakartaSans(
+                            fontSize: 14.5, fontWeight: FontWeight.w700, color: AbakoColors.textDark)),
+                    Text(detalle, style: GoogleFonts.plusJakartaSans(fontSize: 12.5, color: AbakoColors.textMuted)),
+                  ],
+                ),
+              ),
+              Icon(elegida ? Icons.radio_button_checked : Icons.radio_button_unchecked,
+                  color: elegida ? AbakoColors.accentGreen : AbakoColors.placeholder),
+            ],
+          ),
+        ),
       ),
     );
   }

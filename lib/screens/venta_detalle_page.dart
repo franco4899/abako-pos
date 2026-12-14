@@ -487,8 +487,8 @@ class _Card extends StatelessWidget {
       width: double.infinity,
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
-        color: Colors.white,
-        border: Border.all(color: const Color(0xFFECEAE3)),
+        color: AbakoColors.surface,
+        border: Border.all(color: AbakoColors.cardBorder),
         borderRadius: BorderRadius.circular(14),
       ),
       child: child,

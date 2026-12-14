@@ -171,7 +171,7 @@ class _ControlStockVistaState extends State<ControlStockVista> {
     final elegida = await showDialog<({String? categoria})>(
       context: context,
       builder: (ctx) => AlertDialog(
-        backgroundColor: Colors.white,
+        backgroundColor: AbakoColors.surface,
         title: Text(
           '¿Qué vas a contar?',
           style: txtDisplay(19, weight: FontWeight.w600),
@@ -236,7 +236,7 @@ class _ControlStockVistaState extends State<ControlStockVista> {
     final ok = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
-        backgroundColor: Colors.white,
+        backgroundColor: AbakoColors.surface,
         title: Text(
           '¿Revertir este ajuste?',
           style: txtDisplay(19, weight: FontWeight.w600),
@@ -424,7 +424,7 @@ class _Kpis extends StatelessWidget {
       return Container(
         padding: const EdgeInsets.fromLTRB(18, 16, 18, 16),
         decoration: BoxDecoration(
-          color: verde ? AbakoColors.panelGreen : Colors.white,
+          color: verde ? AbakoColors.panelGreen : AbakoColors.surface,
           borderRadius: BorderRadius.circular(16),
         ),
         child: Column(
@@ -444,7 +444,7 @@ class _Kpis extends StatelessWidget {
               maxLines: 2,
               style: txtBody(
                 12.5,
-                color: verde ? const Color(0xFFDCEBE2) : AbakoColors.textMuted,
+                color: verde ? AbakoColors.verdeSuave : AbakoColors.textMuted,
               ),
             ),
           ],
@@ -673,21 +673,21 @@ class _AjusteCardState extends State<_AjusteCard> {
                   contentPadding: const EdgeInsets.symmetric(vertical: 14),
                   border: OutlineInputBorder(
                     borderRadius: BorderRadius.circular(13),
-                    borderSide: const BorderSide(
+                    borderSide: BorderSide(
                       color: AbakoColors.inputBorder,
                       width: 1.5,
                     ),
                   ),
                   enabledBorder: OutlineInputBorder(
                     borderRadius: BorderRadius.circular(13),
-                    borderSide: const BorderSide(
+                    borderSide: BorderSide(
                       color: AbakoColors.inputBorder,
                       width: 1.5,
                     ),
                   ),
                   focusedBorder: OutlineInputBorder(
                     borderRadius: BorderRadius.circular(13),
-                    borderSide: const BorderSide(
+                    borderSide: BorderSide(
                       color: AbakoColors.accentGreen,
                       width: 2,
                     ),
@@ -807,7 +807,7 @@ class _AjusteCardState extends State<_AjusteCard> {
             padding: EdgeInsets.zero,
             backgroundColor: AbakoColors.cream,
             foregroundColor: AbakoColors.textLabel,
-            side: const BorderSide(color: AbakoColors.inputBorder, width: 1.5),
+            side: BorderSide(color: AbakoColors.inputBorder, width: 1.5),
             shape: RoundedRectangleBorder(
               borderRadius: BorderRadius.circular(12),
             ),
@@ -933,14 +933,14 @@ class _AjusteCardState extends State<_AjusteCard> {
                         ),
                         border: OutlineInputBorder(
                           borderRadius: BorderRadius.circular(12),
-                          borderSide: const BorderSide(
+                          borderSide: BorderSide(
                             color: AbakoColors.textDark,
                             width: 2,
                           ),
                         ),
                         enabledBorder: OutlineInputBorder(
                           borderRadius: BorderRadius.circular(12),
-                          borderSide: const BorderSide(
+                          borderSide: BorderSide(
                             color: AbakoColors.textDark,
                             width: 2,
                           ),
@@ -981,7 +981,7 @@ class _AjusteCardState extends State<_AjusteCard> {
       Text.rich(
         TextSpan(
           style: txtBody(13, weight: FontWeight.w700),
-          children: const [
+          children: [
             TextSpan(text: 'Motivo '),
             TextSpan(
               text: '*',
@@ -1008,16 +1008,16 @@ class _AjusteCardState extends State<_AjusteCard> {
         Container(
           padding: const EdgeInsets.all(12),
           decoration: BoxDecoration(
-            color: const Color(0xFFE3EFF5),
+            color: AbakoColors.infoBg,
             borderRadius: BorderRadius.circular(12),
           ),
           child: Row(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              const Icon(
+              Icon(
                 Icons.info_outline,
                 size: 18,
-                color: Color(0xFF24566D),
+                color: AbakoColors.infoText,
               ),
               const SizedBox(width: 10),
               Expanded(
@@ -1025,7 +1025,7 @@ class _AjusteCardState extends State<_AjusteCard> {
                   '¿Es mercadería que llegó? Cargala con una orden de compra: '
                   'así queda el proveedor y el costo. El ajuste es para '
                   'corregir, no para ingresar compras.',
-                  style: txtBody(13, color: const Color(0xFF24566D)),
+                  style: txtBody(13, color: AbakoColors.infoText),
                 ),
               ),
             ],
@@ -1049,14 +1049,14 @@ class _AjusteCardState extends State<_AjusteCard> {
           ),
           border: OutlineInputBorder(
             borderRadius: BorderRadius.circular(12),
-            borderSide: const BorderSide(
+            borderSide: BorderSide(
               color: AbakoColors.inputBorder,
               width: 1.5,
             ),
           ),
           enabledBorder: OutlineInputBorder(
             borderRadius: BorderRadius.circular(12),
-            borderSide: const BorderSide(
+            borderSide: BorderSide(
               color: AbakoColors.inputBorder,
               width: 1.5,
             ),
@@ -1146,8 +1146,8 @@ class _SugeridosCard extends StatelessWidget {
             for (final p in productos)
               Container(
                 constraints: const BoxConstraints(minHeight: 60),
-                decoration: const BoxDecoration(
-                  border: Border(top: BorderSide(color: Color(0xFFF0EEE8))),
+                decoration: BoxDecoration(
+                  border: Border(top: BorderSide(color: AbakoColors.divisor)),
                 ),
                 child: Row(
                   children: [
@@ -1175,7 +1175,7 @@ class _SugeridosCard extends StatelessWidget {
                       onPressed: () => onContar(p.id),
                       style: OutlinedButton.styleFrom(
                         foregroundColor: AbakoColors.statusOkText,
-                        side: const BorderSide(
+                        side: BorderSide(
                           color: AbakoColors.accentGreen,
                           width: 1.5,
                         ),
@@ -1264,7 +1264,7 @@ class _ConteosCard extends StatelessWidget {
                           ? 0
                           : (c.contados / totalEnCurso).clamp(0, 1),
                       minHeight: 7,
-                      backgroundColor: Colors.white,
+                      backgroundColor: AbakoColors.surface,
                       color: AbakoColors.accentGreen,
                     ),
                   ),
@@ -1301,7 +1301,7 @@ class _ConteosCard extends StatelessWidget {
                 onPressed: onEmpezar,
                 style: OutlinedButton.styleFrom(
                   foregroundColor: AbakoColors.statusOkText,
-                  side: const BorderSide(
+                  side: BorderSide(
                     color: AbakoColors.accentGreen,
                     width: 1.5,
                   ),
@@ -1497,7 +1497,7 @@ class _RegistroCard extends StatelessWidget {
           onPressed: () => onRevertir(a),
           style: OutlinedButton.styleFrom(
             foregroundColor: AbakoColors.textLabel,
-            side: const BorderSide(color: AbakoColors.inputBorder, width: 1.5),
+            side: BorderSide(color: AbakoColors.inputBorder, width: 1.5),
             minimumSize: const Size(0, 34),
             padding: const EdgeInsets.symmetric(horizontal: 10),
             shape: RoundedRectangleBorder(
@@ -1515,8 +1515,8 @@ class _RegistroCard extends StatelessWidget {
     final detalle = _detalle(a);
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 10),
-      decoration: const BoxDecoration(
-        border: Border(top: BorderSide(color: Color(0xFFF0EEE8))),
+      decoration: BoxDecoration(
+        border: Border(top: BorderSide(color: AbakoColors.divisor)),
       ),
       child: Row(
         children: [
@@ -1603,8 +1603,8 @@ class _RegistroCard extends StatelessWidget {
     final detalle = _detalle(a);
     return Container(
       padding: const EdgeInsets.symmetric(vertical: 12),
-      decoration: const BoxDecoration(
-        border: Border(top: BorderSide(color: Color(0xFFF0EEE8))),
+      decoration: BoxDecoration(
+        border: Border(top: BorderSide(color: AbakoColors.divisor)),
       ),
       child: Row(
         children: [

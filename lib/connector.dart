@@ -23,9 +23,21 @@ class SupabaseConnector extends PowerSyncBackendConnector {
 
   @override
   Future<PowerSyncCredentials?> fetchCredentials() async {
-    final session = sb.Supabase.instance.client.auth.currentSession;
-    if (session == null) {
+    final auth = sb.Supabase.instance.client.auth;
+    final guardada = auth.currentSession;
+    if (guardada == null) {
       return null;
+    }
+    var session = guardada;
+    // Al abrir la app, la sesión guardada puede tener el token vencido (la
+    // app estuvo cerrada más de 1 h) y Supabase todavía no lo renovó: si se
+    // lo pasamos así a PowerSync, responde 401 "JWT has expired".
+    if (session.isExpired) {
+      try {
+        session = (await auth.refreshSession()).session ?? session;
+      } catch (_) {
+        // Sin internet no se puede renovar; PowerSync va a reintentar solo.
+      }
     }
     return PowerSyncCredentials(
       endpoint: powerSyncEndpoint,

@@ -234,6 +234,24 @@ class _InventarioPageState extends State<InventarioPage> {
     if (lotes.isNotEmpty && depositoId == null) {
       throw Exception('No hay ningún depósito configurado todavía.');
     }
+    // En Supabase el código es único (productos_sku_key), pero la base local
+    // no lo controla: un código repetido se guardaba acá y después Supabase
+    // lo rechazaba, trabando toda la cola de subida (ventas incluidas).
+    if (sku != null) {
+      final otro = await db.getOptional(
+        'SELECT nombre, activo FROM productos WHERE sku = ? AND id != ? LIMIT 1',
+        [sku, _isNew ? '' : _editingProduct!.id],
+      );
+      if (otro != null) {
+        final a = otro['activo'];
+        final eliminado = a == 0 || a == false || a == '0' || a == 'false';
+        throw SkuRepetidoException(
+          'Este código ya lo tiene "${otro['nombre']}"'
+          '${eliminado ? ' (producto eliminado)' : ''}. '
+          'Usá otro código o sacáselo primero a ese producto.',
+        );
+      }
+    }
     if (_isNew) {
       // Con vencimiento, el stock inicial es la suma de los lotes.
       if (controlaVence && lotes.isNotEmpty) {
@@ -567,7 +585,7 @@ class _Pestanas extends StatelessWidget {
       decoration: BoxDecoration(
         border: sobreVerde
             ? null
-            : const Border(
+            : Border(
                 bottom: BorderSide(color: AbakoColors.inputBorder, width: 1.5)),
       ),
       child: Row(
@@ -856,8 +874,8 @@ class _DesktopInventario extends StatelessWidget {
               padding: const EdgeInsets.fromLTRB(32, 0, 32, 28),
               child: Container(
                 decoration: BoxDecoration(
-                  color: Colors.white,
-                  border: Border.all(color: const Color(0xFFECEAE3)),
+                  color: AbakoColors.surface,
+                  border: Border.all(color: AbakoColors.cardBorder),
                   borderRadius: BorderRadius.circular(16),
                 ),
                 clipBehavior: Clip.antiAlias,
@@ -865,9 +883,9 @@ class _DesktopInventario extends StatelessWidget {
                   children: [
                     Container(
                       padding: const EdgeInsets.symmetric(horizontal: 22, vertical: 14),
-                      decoration: const BoxDecoration(
+                      decoration: BoxDecoration(
                         color: AbakoColors.cream,
-                        border: Border(bottom: BorderSide(color: Color(0xFFF1EFE8))),
+                        border: Border(bottom: BorderSide(color: AbakoColors.divisor)),
                       ),
                       child: Row(
                         children: [
@@ -994,7 +1012,7 @@ class _KpiCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Material(
-      color: Colors.white,
+      color: AbakoColors.surface,
       borderRadius: BorderRadius.circular(16),
       child: InkWell(
         borderRadius: BorderRadius.circular(16),
@@ -1004,7 +1022,7 @@ class _KpiCard extends StatelessWidget {
           decoration: BoxDecoration(
             borderRadius: BorderRadius.circular(16),
             border: Border.all(
-                color: selected ? AbakoColors.accentGreen : const Color(0xFFECEAE3), width: 2),
+                color: selected ? AbakoColors.accentGreen : AbakoColors.cardBorder, width: 2),
           ),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
@@ -1041,7 +1059,7 @@ class _CategoryChip extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Material(
-      color: selected ? AbakoColors.accentGreen : Colors.white,
+      color: selected ? AbakoColors.accentGreen : AbakoColors.surface,
       borderRadius: BorderRadius.circular(10),
       child: InkWell(
         borderRadius: BorderRadius.circular(10),
@@ -1084,7 +1102,7 @@ class _SearchField extends StatelessWidget {
       decoration: InputDecoration(
         hintText: 'Buscar producto o código…',
         hintStyle: GoogleFonts.plusJakartaSans(color: AbakoColors.placeholder),
-        prefixIcon: const Icon(Icons.search, size: 19, color: AbakoColors.textFaint),
+        prefixIcon: Icon(Icons.search, size: 19, color: AbakoColors.textFaint),
         suffixIcon: _camaraDisponible
             ? IconButton(
                 icon: const Icon(Icons.camera_alt_outlined, size: 19),
@@ -1092,14 +1110,14 @@ class _SearchField extends StatelessWidget {
               )
             : null,
         filled: true,
-        fillColor: Colors.white,
+        fillColor: AbakoColors.campo,
         contentPadding: const EdgeInsets.symmetric(vertical: 11),
         border: OutlineInputBorder(
-            borderRadius: BorderRadius.circular(11), borderSide: const BorderSide(color: AbakoColors.inputBorder, width: 1.5)),
+            borderRadius: BorderRadius.circular(11), borderSide: BorderSide(color: AbakoColors.inputBorder, width: 1.5)),
         enabledBorder: OutlineInputBorder(
-            borderRadius: BorderRadius.circular(11), borderSide: const BorderSide(color: AbakoColors.inputBorder, width: 1.5)),
+            borderRadius: BorderRadius.circular(11), borderSide: BorderSide(color: AbakoColors.inputBorder, width: 1.5)),
         focusedBorder: OutlineInputBorder(
-            borderRadius: BorderRadius.circular(11), borderSide: const BorderSide(color: AbakoColors.accentGreen, width: 1.5)),
+            borderRadius: BorderRadius.circular(11), borderSide: BorderSide(color: AbakoColors.accentGreen, width: 1.5)),
       ),
     );
   }
@@ -1200,7 +1218,7 @@ class _ProductRowDesktop extends StatelessWidget {
               icon: const Icon(Icons.edit_outlined, size: 17),
               color: AbakoColors.textMuted,
               style: IconButton.styleFrom(
-                side: const BorderSide(color: AbakoColors.inputBorder, width: 1.5),
+                side: BorderSide(color: AbakoColors.inputBorder, width: 1.5),
                 shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(9)),
               ),
             ),
@@ -1396,7 +1414,7 @@ class _ProductCardMobile extends StatelessWidget {
   Widget build(BuildContext context) {
     final st = _statusStyle(producto.status);
     return Material(
-      color: Colors.white,
+      color: AbakoColors.surface,
       borderRadius: BorderRadius.circular(14),
       child: InkWell(
         borderRadius: BorderRadius.circular(14),
@@ -1405,7 +1423,7 @@ class _ProductCardMobile extends StatelessWidget {
           margin: const EdgeInsets.only(bottom: 10),
           padding: const EdgeInsets.all(12),
           decoration: BoxDecoration(
-            border: Border.all(color: const Color(0xFFECEAE3)),
+            border: Border.all(color: AbakoColors.cardBorder),
             borderRadius: BorderRadius.circular(14),
           ),
           child: Row(
@@ -1481,13 +1499,13 @@ class _Avatar extends StatelessWidget {
 }
 
 const _colorVence = Color(0xFF4F93B0);
-const _colorVenceTexto = Color(0xFF24566D);
+Color get _colorVenceTexto => AbakoColors.infoText;
 
 /// Fondo y texto según qué tan cerca está el vencimiento.
 (Color, Color) _estiloVence(EstadoVence e) => switch (e) {
       EstadoVence.vencido => (AbakoColors.statusAgotadoBg, AbakoColors.statusAgotadoText),
       EstadoVence.semana => (AbakoColors.statusBajoBg, AbakoColors.statusBajoText),
-      EstadoVence.pronto => (const Color(0xFFE3EFF5), _colorVenceTexto),
+      EstadoVence.pronto => (AbakoColors.infoBg, _colorVenceTexto),
       EstadoVence.ok => (AbakoColors.surfaceMuted, AbakoColors.textLabel),
     };
 
@@ -1548,7 +1566,7 @@ class _AvisoPorLote extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Material(
-      color: const Color(0xFFE3EFF5),
+      color: AbakoColors.infoBg,
       borderRadius: BorderRadius.circular(12),
       child: InkWell(
         borderRadius: BorderRadius.circular(12),
@@ -1559,7 +1577,7 @@ class _AvisoPorLote extends StatelessWidget {
           padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
           child: Row(
             children: [
-              const Icon(Icons.event_note_outlined, size: 20, color: _colorVenceTexto),
+              Icon(Icons.event_note_outlined, size: 20, color: _colorVenceTexto),
               const SizedBox(width: 10),
               Expanded(
                 child: Text(
@@ -1569,7 +1587,7 @@ class _AvisoPorLote extends StatelessWidget {
               Text('Ver por lote',
                   style: GoogleFonts.plusJakartaSans(
                       fontSize: 13.5, fontWeight: FontWeight.w700, color: _colorVenceTexto)),
-              const Icon(Icons.chevron_right, color: _colorVenceTexto),
+              Icon(Icons.chevron_right, color: _colorVenceTexto),
             ],
           ),
         ),
@@ -1598,7 +1616,7 @@ class _FiltroMovil extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Material(
-      color: Colors.white,
+      color: AbakoColors.surface,
       borderRadius: BorderRadius.circular(14),
       child: InkWell(
         borderRadius: BorderRadius.circular(14),
@@ -1609,7 +1627,7 @@ class _FiltroMovil extends StatelessWidget {
           decoration: BoxDecoration(
             borderRadius: BorderRadius.circular(14),
             border: Border.all(
-                color: selected ? AbakoColors.accentGreen : const Color(0xFFECEAE3), width: 2),
+                color: selected ? AbakoColors.accentGreen : AbakoColors.cardBorder, width: 2),
           ),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
@@ -1649,17 +1667,25 @@ class _StatusStyle {
 _StatusStyle _statusStyle(String status) {
   switch (status) {
     case 'bajo':
-      return const _StatusStyle('Bajo', AbakoColors.statusBajoBg, AbakoColors.statusBajoText);
+      return _StatusStyle('Bajo', AbakoColors.statusBajoBg, AbakoColors.statusBajoText);
     case 'agotado':
-      return const _StatusStyle('Agotado', AbakoColors.statusAgotadoBg, AbakoColors.statusAgotadoText);
+      return _StatusStyle('Agotado', AbakoColors.statusAgotadoBg, AbakoColors.statusAgotadoText);
     default:
-      return const _StatusStyle('En stock', AbakoColors.statusOkBg, AbakoColors.statusOkText);
+      return _StatusStyle('En stock', AbakoColors.statusOkBg, AbakoColors.statusOkText);
   }
 }
 
 // ---------------------------------------------------------------------------
 // Formulario alta / edición
 // ---------------------------------------------------------------------------
+
+/// El código de barras ya lo usa otro producto (activo o eliminado).
+class SkuRepetidoException implements Exception {
+  const SkuRepetidoException(this.mensaje);
+  final String mensaje;
+  @override
+  String toString() => mensaje;
+}
 
 class _ProductForm extends StatefulWidget {
   const _ProductForm({
@@ -1848,6 +1874,8 @@ class _ProductFormState extends State<_ProductForm> {
         mostrarSnack(context, widget.title == 'Nuevo producto' ? 'Producto agregado' : 'Producto actualizado');
         Navigator.of(context).pop();
       }
+    } on SkuRepetidoException catch (e) {
+      if (mounted) setState(() => _error = e.mensaje);
     } catch (e) {
       if (mounted) setState(() => _error = 'No se pudo guardar: $e');
     } finally {
@@ -1891,14 +1919,14 @@ class _ProductFormState extends State<_ProductForm> {
         hintText: hint,
         hintStyle: GoogleFonts.plusJakartaSans(color: AbakoColors.placeholder),
         filled: true,
-        fillColor: Colors.white,
+        fillColor: AbakoColors.campo,
         contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
         border: OutlineInputBorder(
-            borderRadius: BorderRadius.circular(11), borderSide: const BorderSide(color: AbakoColors.inputBorder, width: 1.5)),
+            borderRadius: BorderRadius.circular(11), borderSide: BorderSide(color: AbakoColors.inputBorder, width: 1.5)),
         enabledBorder: OutlineInputBorder(
-            borderRadius: BorderRadius.circular(11), borderSide: const BorderSide(color: AbakoColors.inputBorder, width: 1.5)),
+            borderRadius: BorderRadius.circular(11), borderSide: BorderSide(color: AbakoColors.inputBorder, width: 1.5)),
         focusedBorder: OutlineInputBorder(
-            borderRadius: BorderRadius.circular(11), borderSide: const BorderSide(color: AbakoColors.accentGreen, width: 1.5)),
+            borderRadius: BorderRadius.circular(11), borderSide: BorderSide(color: AbakoColors.accentGreen, width: 1.5)),
       );
 
   Widget _label(String text) => Padding(
@@ -1937,12 +1965,12 @@ class _ProductFormState extends State<_ProductForm> {
                 IconButton(
                   onPressed: () => Navigator.of(context).pop(),
                   icon: const Icon(Icons.close, size: 19),
-                  style: IconButton.styleFrom(backgroundColor: const Color(0xFFF1EFE8)),
+                  style: IconButton.styleFrom(backgroundColor: AbakoColors.divisor),
                 ),
               ],
             ),
           ),
-          const Divider(height: 1, color: Color(0xFFF1EFE8)),
+          Divider(height: 1, color: AbakoColors.divisor),
           Expanded(
             child: SingleChildScrollView(
               padding: const EdgeInsets.fromLTRB(22, 20, 22, 20),
@@ -2038,7 +2066,7 @@ class _ProductFormState extends State<_ProductForm> {
                   Container(
                     padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
                     decoration: BoxDecoration(
-                      color: Colors.white,
+                      color: AbakoColors.surface,
                       border: Border.all(color: AbakoColors.inputBorder, width: 1.5),
                       borderRadius: BorderRadius.circular(12),
                     ),
@@ -2071,7 +2099,7 @@ class _ProductFormState extends State<_ProductForm> {
               ),
             ),
           ),
-          const Divider(height: 1, color: Color(0xFFF1EFE8)),
+          Divider(height: 1, color: AbakoColors.divisor),
           Padding(
             // El +22 base de siempre, más el inset del sistema (gesture bar
             // o barra de navegación de 3 botones) para que estos botones
@@ -2083,7 +2111,7 @@ class _ProductFormState extends State<_ProductForm> {
                   onPressed: () => Navigator.of(context).pop(),
                   style: OutlinedButton.styleFrom(
                     padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 14),
-                    side: const BorderSide(color: AbakoColors.inputBorder, width: 1.5),
+                    side: BorderSide(color: AbakoColors.inputBorder, width: 1.5),
                     shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
                   ),
                   child: Text('Cancelar', style: GoogleFonts.plusJakartaSans(fontWeight: FontWeight.w600, color: AbakoColors.textLabel)),
@@ -2123,7 +2151,7 @@ class _ProductFormState extends State<_ProductForm> {
     return Container(
       padding: const EdgeInsets.fromLTRB(16, 12, 12, 14),
       decoration: BoxDecoration(
-        color: Colors.white,
+        color: AbakoColors.surface,
         border: Border.all(color: AbakoColors.inputBorder, width: 1.5),
         borderRadius: BorderRadius.circular(14),
       ),
@@ -2157,7 +2185,7 @@ class _ProductFormState extends State<_ProductForm> {
             ],
           ),
           if (_vence) ...[
-            const Divider(height: 22, color: Color(0xFFF0EEE8)),
+            Divider(height: 22, color: AbakoColors.divisor),
             if (!_esNuevo && widget.lotesActuales.isNotEmpty) ...[
               Text('Lo que hay ahora',
                   style: GoogleFonts.plusJakartaSans(
@@ -2208,7 +2236,7 @@ class _ProductFormState extends State<_ProductForm> {
                           alignment: Alignment.centerLeft,
                           minimumSize: const Size(0, 48),
                           foregroundColor: AbakoColors.textDark,
-                          side: const BorderSide(color: AbakoColors.inputBorder, width: 1.5),
+                          side: BorderSide(color: AbakoColors.inputBorder, width: 1.5),
                           shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(11)),
                         ),
                         icon: const Icon(Icons.calendar_today_outlined, size: 17),
@@ -2290,7 +2318,7 @@ class _ProductFormState extends State<_ProductForm> {
           ),
           child: Row(
             children: [
-              const Icon(Icons.lock_outline, size: 20, color: AbakoColors.textMuted),
+              Icon(Icons.lock_outline, size: 20, color: AbakoColors.textMuted),
               const SizedBox(width: 12),
               Expanded(
                 child: Column(
@@ -2316,7 +2344,7 @@ class _ProductFormState extends State<_ProductForm> {
           onPressed: widget.onAjustarStock,
           style: OutlinedButton.styleFrom(
             foregroundColor: AbakoColors.statusOkText,
-            side: const BorderSide(color: AbakoColors.accentGreen, width: 1.5),
+            side: BorderSide(color: AbakoColors.accentGreen, width: 1.5),
             minimumSize: const Size(0, 42),
             shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
           ),
@@ -2337,7 +2365,7 @@ class _ProductFormState extends State<_ProductForm> {
         style: OutlinedButton.styleFrom(
           padding: EdgeInsets.zero,
           backgroundColor: AbakoColors.cream,
-          side: const BorderSide(color: AbakoColors.inputBorder, width: 1.5),
+          side: BorderSide(color: AbakoColors.inputBorder, width: 1.5),
           shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
         ),
         child: Icon(icon, size: 18, color: AbakoColors.textLabel),

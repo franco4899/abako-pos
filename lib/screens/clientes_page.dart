@@ -344,19 +344,19 @@ class _Layout extends StatelessWidget {
                     decoration: InputDecoration(
                       hintText: 'Buscar por nombre o teléfono…',
                       hintStyle: GoogleFonts.plusJakartaSans(color: AbakoColors.placeholder),
-                      prefixIcon: const Icon(Icons.search, size: 19, color: AbakoColors.textFaint),
+                      prefixIcon: Icon(Icons.search, size: 19, color: AbakoColors.textFaint),
                       filled: true,
-                      fillColor: Colors.white,
+                      fillColor: AbakoColors.campo,
                       contentPadding: const EdgeInsets.symmetric(vertical: 11),
                       border: OutlineInputBorder(
                           borderRadius: BorderRadius.circular(11),
-                          borderSide: const BorderSide(color: AbakoColors.inputBorder, width: 1.5)),
+                          borderSide: BorderSide(color: AbakoColors.inputBorder, width: 1.5)),
                       enabledBorder: OutlineInputBorder(
                           borderRadius: BorderRadius.circular(11),
-                          borderSide: const BorderSide(color: AbakoColors.inputBorder, width: 1.5)),
+                          borderSide: BorderSide(color: AbakoColors.inputBorder, width: 1.5)),
                       focusedBorder: OutlineInputBorder(
                           borderRadius: BorderRadius.circular(11),
-                          borderSide: const BorderSide(color: AbakoColors.accentGreen, width: 1.5)),
+                          borderSide: BorderSide(color: AbakoColors.accentGreen, width: 1.5)),
                     ),
                   ),
                 ),
@@ -447,7 +447,7 @@ class _SegmentoCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Material(
-      color: Colors.white,
+      color: AbakoColors.surface,
       borderRadius: BorderRadius.circular(16),
       child: InkWell(
         borderRadius: BorderRadius.circular(16),
@@ -456,7 +456,7 @@ class _SegmentoCard extends StatelessWidget {
           padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 15),
           decoration: BoxDecoration(
             borderRadius: BorderRadius.circular(16),
-            border: Border.all(color: selected ? AbakoColors.accentGreen : const Color(0xFFECEAE3), width: 2),
+            border: Border.all(color: selected ? AbakoColors.accentGreen : AbakoColors.cardBorder, width: 2),
           ),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
@@ -504,7 +504,7 @@ class _ClienteCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final s = stats;
     return Material(
-      color: Colors.white,
+      color: AbakoColors.surface,
       borderRadius: BorderRadius.circular(14),
       child: InkWell(
         borderRadius: BorderRadius.circular(14),
@@ -512,7 +512,7 @@ class _ClienteCard extends StatelessWidget {
         child: Container(
           padding: const EdgeInsets.all(14),
           decoration: BoxDecoration(
-            border: Border.all(color: const Color(0xFFECEAE3)),
+            border: Border.all(color: AbakoColors.cardBorder),
             borderRadius: BorderRadius.circular(14),
           ),
           child: Column(
@@ -642,14 +642,14 @@ class _ClienteFormState extends State<_ClienteForm> {
         hintText: hint,
         hintStyle: GoogleFonts.plusJakartaSans(color: AbakoColors.placeholder),
         filled: true,
-        fillColor: Colors.white,
+        fillColor: AbakoColors.campo,
         contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
         border: OutlineInputBorder(
-            borderRadius: BorderRadius.circular(11), borderSide: const BorderSide(color: AbakoColors.inputBorder, width: 1.5)),
+            borderRadius: BorderRadius.circular(11), borderSide: BorderSide(color: AbakoColors.inputBorder, width: 1.5)),
         enabledBorder: OutlineInputBorder(
-            borderRadius: BorderRadius.circular(11), borderSide: const BorderSide(color: AbakoColors.inputBorder, width: 1.5)),
+            borderRadius: BorderRadius.circular(11), borderSide: BorderSide(color: AbakoColors.inputBorder, width: 1.5)),
         focusedBorder: OutlineInputBorder(
-            borderRadius: BorderRadius.circular(11), borderSide: const BorderSide(color: AbakoColors.accentGreen, width: 1.5)),
+            borderRadius: BorderRadius.circular(11), borderSide: BorderSide(color: AbakoColors.accentGreen, width: 1.5)),
       );
 
   Widget _label(String text) => Padding(
@@ -729,12 +729,12 @@ class _ClienteFormState extends State<_ClienteForm> {
                 IconButton(
                   onPressed: () => Navigator.of(context).pop(),
                   icon: const Icon(Icons.close, size: 19),
-                  style: IconButton.styleFrom(backgroundColor: const Color(0xFFF1EFE8)),
+                  style: IconButton.styleFrom(backgroundColor: AbakoColors.divisor),
                 ),
               ],
             ),
           ),
-          const Divider(height: 1, color: Color(0xFFF1EFE8)),
+          Divider(height: 1, color: AbakoColors.divisor),
           Flexible(
             child: SingleChildScrollView(
               padding: const EdgeInsets.fromLTRB(22, 20, 22, 20),
@@ -760,7 +760,7 @@ class _ClienteFormState extends State<_ClienteForm> {
               ),
             ),
           ),
-          const Divider(height: 1, color: Color(0xFFF1EFE8)),
+          Divider(height: 1, color: AbakoColors.divisor),
           Padding(
             padding: EdgeInsets.fromLTRB(22, 14, 22, 22 + MediaQuery.of(context).padding.bottom),
             child: Row(
@@ -769,7 +769,7 @@ class _ClienteFormState extends State<_ClienteForm> {
                   onPressed: () => Navigator.of(context).pop(),
                   style: OutlinedButton.styleFrom(
                     padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 14),
-                    side: const BorderSide(color: AbakoColors.inputBorder, width: 1.5),
+                    side: BorderSide(color: AbakoColors.inputBorder, width: 1.5),
                     shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
                   ),
                   child: Text('Cancelar', style: GoogleFonts.plusJakartaSans(fontWeight: FontWeight.w600, color: AbakoColors.textLabel)),
@@ -941,7 +941,7 @@ class ClienteDetallePage extends StatelessWidget {
                                       Text(_fmtMoney(double.tryParse('${row['total']}') ?? 0),
                                           style: GoogleFonts.bricolageGrotesque(fontWeight: FontWeight.w700, fontSize: 14, color: AbakoColors.textDark)),
                                       const SizedBox(width: 4),
-                                      const Icon(Icons.chevron_right, size: 16, color: AbakoColors.textFaint),
+                                      Icon(Icons.chevron_right, size: 16, color: AbakoColors.textFaint),
                                     ],
                                   ),
                                 ),
@@ -970,8 +970,8 @@ class _StatCard extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 14),
       decoration: BoxDecoration(
-        color: Colors.white,
-        border: Border.all(color: const Color(0xFFECEAE3)),
+        color: AbakoColors.surface,
+        border: Border.all(color: AbakoColors.cardBorder),
         borderRadius: BorderRadius.circular(14),
       ),
       child: Column(
@@ -996,8 +996,8 @@ class _Card extends StatelessWidget {
       width: double.infinity,
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
-        color: Colors.white,
-        border: Border.all(color: const Color(0xFFECEAE3)),
+        color: AbakoColors.surface,
+        border: Border.all(color: AbakoColors.cardBorder),
         borderRadius: BorderRadius.circular(14),
       ),
       child: child,

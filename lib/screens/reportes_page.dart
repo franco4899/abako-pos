@@ -1,25 +1,22 @@
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
+import 'package:share_plus/share_plus.dart';
 import 'package:sqlite3/common.dart' hide Row;
 
 import '../db.dart';
 import '../theme/abako_colors.dart';
+import '../utils/formato.dart';
 import '../utils/product_avatar.dart';
 import 'historial_ventas_page.dart';
+
+part 'reportes/reportes_movil.dart';
+part 'reportes/reportes_datos_extra.dart';
 
 String _fmtQty(double n) =>
     n == n.roundToDouble() ? n.round().toString() : n.toStringAsFixed(2);
 
-String _fmtMoney(num n) {
-  final rounded = n.round();
-  final s = rounded.abs().toString();
-  final buf = StringBuffer();
-  for (var i = 0; i < s.length; i++) {
-    if (i > 0 && (s.length - i) % 3 == 0) buf.write(',');
-    buf.write(s[i]);
-  }
-  return (rounded < 0 ? '-\$' : '\$') + buf.toString();
-}
+// Punto de miles, como se escribe en Argentina (antes usaba coma).
+String _fmtMoney(num n) => fmtPesos(n);
 
 String _fmtDiaCorto(DateTime d) => '${d.day.toString().padLeft(2, '0')}/${d.month.toString().padLeft(2, '0')}';
 
@@ -48,7 +45,7 @@ class _Venta {
         id: row['id'] as String,
         total: double.tryParse('${row['total']}') ?? 0,
         estado: row['estado'] as String,
-        creadoEn: DateTime.parse(row['creado_en'] as String),
+        creadoEn: fechaLocal(row['creado_en'] as String),
       );
 }
 
@@ -71,7 +68,7 @@ class _Movimiento {
         cantidad: double.tryParse('${row['cantidad']}') ?? 0,
         motivo: row['motivo'] as String,
         ventaId: row['venta_id'] as String?,
-        creadoEn: DateTime.parse(row['creado_en'] as String),
+        creadoEn: fechaLocal(row['creado_en'] as String),
       );
 }
 
@@ -109,7 +106,7 @@ class _Pago {
         ventaId: row['venta_id'] as String,
         metodo: row['metodo'] as String,
         monto: double.tryParse('${row['monto']}') ?? 0,
-        creadoEn: DateTime.parse(row['creado_en'] as String),
+        creadoEn: fechaLocal(row['creado_en'] as String),
       );
 }
 
@@ -130,7 +127,7 @@ class _CajaCierre {
       esperado: double.tryParse('${row['monto_cierre_esperado']}') ?? 0,
       real: double.tryParse('${row['monto_cierre_real']}') ?? 0,
       diferencia: double.tryParse('${row['diferencia']}') ?? 0,
-      cerradaEn: DateTime.parse(row['cerrada_en'] as String),
+      cerradaEn: fechaLocal(row['cerrada_en'] as String),
     );
   }
 }
@@ -458,11 +455,14 @@ class _ReportesPageState extends State<ReportesPage> {
                           builder: (context, cajasSnap) {
                             if (!cajasSnap.hasData) return const Center(child: CircularProgressIndicator());
 
+                            final ventas = ventasSnap.data!.map(_Venta.fromRow).toList();
+                            final movimientos = movSnap.data!.map(_Movimiento.fromRow).toList();
+                            final productos = prodSnap.data!.map(_Producto.fromRow).toList();
                             final datos = _ReportData.compute(
                               rango,
-                              ventasSnap.data!.map(_Venta.fromRow).toList(),
-                              movSnap.data!.map(_Movimiento.fromRow).toList(),
-                              prodSnap.data!.map(_Producto.fromRow).toList(),
+                              ventas,
+                              movimientos,
+                              productos,
                               pagosSnap.data!.map(_Pago.fromRow).toList(),
                               cajasSnap.data!.map(_CajaCierre.fromRow).whereType<_CajaCierre>().toList(),
                             );
@@ -476,6 +476,8 @@ class _ReportesPageState extends State<ReportesPage> {
                                   )
                                 : _MobileReportes(
                                     datos: datos,
+                                    extra: _ReportExtra.compute(rango, ventas, movimientos, productos),
+                                    rango: rango,
                                     periodo: _periodo,
                                     rangoPersonalizado: _rangoPersonalizado,
                                     onPeriodoChanged: _elegirPeriodo,
@@ -525,7 +527,7 @@ class _DesktopReportes extends StatelessWidget {
                   onPressed: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const HistorialVentasPage())),
                   style: OutlinedButton.styleFrom(
                     foregroundColor: AbakoColors.textLabel,
-                    side: const BorderSide(color: AbakoColors.inputBorder, width: 1.5),
+                    side: BorderSide(color: AbakoColors.inputBorder, width: 1.5),
                     padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 11),
                     shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
                   ),
@@ -590,82 +592,6 @@ class _DesktopReportes extends StatelessWidget {
                 ),
               ],
             ),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-class _MobileReportes extends StatelessWidget {
-  const _MobileReportes({
-    required this.datos,
-    required this.periodo,
-    required this.rangoPersonalizado,
-    required this.onPeriodoChanged,
-  });
-  final _ReportData datos;
-  final _Periodo periodo;
-  final DateTimeRange? rangoPersonalizado;
-  final void Function(_Periodo) onPeriodoChanged;
-
-  @override
-  Widget build(BuildContext context) {
-    return SafeArea(
-      child: SingleChildScrollView(
-        padding: const EdgeInsets.fromLTRB(16, 16, 16, 24),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
-              children: [
-                Expanded(
-                  child: Text('Reportes',
-                      style: GoogleFonts.bricolageGrotesque(fontWeight: FontWeight.w600, fontSize: 21, color: AbakoColors.textDark)),
-                ),
-                IconButton(
-                  onPressed: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const HistorialVentasPage())),
-                  icon: const Icon(Icons.receipt_long_outlined, size: 21, color: AbakoColors.textLabel),
-                  tooltip: 'Ver todas las ventas',
-                ),
-              ],
-            ),
-            const SizedBox(height: 12),
-            _PeriodoToggle(periodo: periodo, rangoPersonalizado: rangoPersonalizado, onChanged: onPeriodoChanged),
-            const SizedBox(height: 16),
-            SizedBox(
-              height: 120,
-              child: ListView(
-                scrollDirection: Axis.horizontal,
-                children: [
-                  _KpiTile(label: 'Ventas totales', value: _fmtMoney(datos.ventasTotal), hoy: datos.ventasTotal, ayer: datos.ventasTotalPrev, width: 168),
-                  _KpiTile(label: 'Tickets', value: '${datos.tickets}', hoy: datos.tickets.toDouble(), ayer: datos.ticketsPrev.toDouble(), width: 130),
-                  _KpiTile(label: 'Ticket promedio', value: _fmtMoney(datos.ticketPromedio), hoy: datos.ticketPromedio, ayer: datos.ticketPromedioPrev, width: 168),
-                  _KpiTile(label: 'Ganancia', value: _fmtMoney(datos.ganancia), hoy: datos.ganancia, ayer: datos.gananciaPrev, width: 150),
-                  _KpiTile(label: 'Devoluciones', value: _fmtMoney(datos.devolucionesMonto), hoy: datos.devolucionesMonto, ayer: datos.devolucionesMontoPrev, width: 150, invertirColor: true),
-                ],
-              ),
-            ),
-            const SizedBox(height: 16),
-            if (datos.serie.length > 1) ...[
-              _DashboardCard(child: _SerieChart(serie: datos.serie)),
-              const SizedBox(height: 16),
-            ],
-            _DashboardCard(child: _CategoriaList(items: datos.porCategoria)),
-            const SizedBox(height: 16),
-            _DashboardCard(child: _MasVendidosList(items: datos.masVendidos)),
-            const SizedBox(height: 16),
-            _DashboardCard(child: _MetodoList(items: datos.porMetodo)),
-            const SizedBox(height: 16),
-            _DashboardCard(
-              child: _CajaSection(
-                cajas: datos.cajasCerradas,
-                conDiferencia: datos.cajasConDiferencia,
-                diferenciaTotal: datos.diferenciaCajaTotal,
-              ),
-            ),
-            const SizedBox(height: 16),
-            _DashboardCard(child: _DevolucionesList(items: datos.devoluciones)),
           ],
         ),
       ),
@@ -748,8 +674,8 @@ class _DashboardCard extends StatelessWidget {
       width: double.infinity,
       padding: const EdgeInsets.all(20),
       decoration: BoxDecoration(
-        color: Colors.white,
-        border: Border.all(color: const Color(0xFFECEAE3)),
+        color: AbakoColors.surface,
+        border: Border.all(color: AbakoColors.cardBorder),
         borderRadius: BorderRadius.circular(16),
       ),
       child: child,
@@ -763,14 +689,12 @@ class _KpiTile extends StatelessWidget {
     required this.value,
     required this.hoy,
     required this.ayer,
-    this.width,
     this.invertirColor = false,
   });
   final String label;
   final String value;
   final double hoy;
   final double ayer;
-  final double? width;
   // Para "Devoluciones": subir NO es una buena noticia, invierte los colores.
   final bool invertirColor;
 
@@ -783,11 +707,11 @@ class _KpiTile extends StatelessWidget {
     final bool? esBueno = subio == null ? null : (invertirColor ? !subio : subio);
 
     final card = Container(
-      margin: width != null ? const EdgeInsets.only(right: 12) : EdgeInsets.zero,
+      margin: EdgeInsets.zero,
       padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 16),
       decoration: BoxDecoration(
-        color: Colors.white,
-        border: Border.all(color: const Color(0xFFECEAE3)),
+        color: AbakoColors.surface,
+        border: Border.all(color: AbakoColors.cardBorder),
         borderRadius: BorderRadius.circular(16),
       ),
       child: Column(
@@ -822,7 +746,7 @@ class _KpiTile extends StatelessWidget {
       ),
     );
 
-    return width != null ? SizedBox(width: width, child: card) : card;
+    return card;
   }
 }
 

@@ -27,7 +27,7 @@ Future<void> mostrarAtajos(BuildContext context) {
   return showDialog<void>(
     context: context,
     builder: (context) => Dialog(
-      backgroundColor: Colors.white,
+      backgroundColor: AbakoColors.surface,
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
       child: ConstrainedBox(
         constraints: const BoxConstraints(maxWidth: 560),

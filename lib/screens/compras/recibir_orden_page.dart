@@ -51,7 +51,7 @@ class _RecibirOrdenPageState extends State<RecibirOrdenPage> {
     final nuevo = await showDialog<double>(
       context: context,
       builder: (ctx) => AlertDialog(
-        backgroundColor: Colors.white,
+        backgroundColor: AbakoColors.surface,
         title: Text(
           'Costo de ${r.linea.nombre}',
           style: txtDisplay(18, weight: FontWeight.w600),
@@ -214,7 +214,7 @@ class _RecibirOrdenPageState extends State<RecibirOrdenPage> {
               ),
             ),
             Container(
-              color: Colors.white,
+              color: AbakoColors.surface,
               padding: EdgeInsets.fromLTRB(gutter, 12, gutter, 14),
               child: SafeArea(
                 top: false,
@@ -346,7 +346,7 @@ class _RecibirOrdenPageState extends State<RecibirOrdenPage> {
             padding: EdgeInsets.zero,
             backgroundColor: AbakoColors.cream,
             foregroundColor: AbakoColors.textLabel,
-            side: const BorderSide(color: AbakoColors.inputBorder, width: 1.5),
+            side: BorderSide(color: AbakoColors.inputBorder, width: 1.5),
             shape: RoundedRectangleBorder(
               borderRadius: BorderRadius.circular(9),
             ),
@@ -357,8 +357,8 @@ class _RecibirOrdenPageState extends State<RecibirOrdenPage> {
     );
     return Container(
       padding: const EdgeInsets.symmetric(vertical: 12),
-      decoration: const BoxDecoration(
-        border: Border(top: BorderSide(color: Color(0xFFF0EEE8))),
+      decoration: BoxDecoration(
+        border: Border(top: BorderSide(color: AbakoColors.divisor)),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -428,7 +428,7 @@ class _RecibirOrdenPageState extends State<RecibirOrdenPage> {
                 onPressed: () => _editarCosto(r),
                 style: OutlinedButton.styleFrom(
                   foregroundColor: AbakoColors.textDark,
-                  side: const BorderSide(
+                  side: BorderSide(
                     color: AbakoColors.inputBorder,
                     width: 1.5,
                   ),
@@ -448,7 +448,7 @@ class _RecibirOrdenPageState extends State<RecibirOrdenPage> {
                   style: OutlinedButton.styleFrom(
                     foregroundColor: r.vence == null
                         ? AbakoColors.statusBajoText
-                        : const Color(0xFF24566D),
+                        : AbakoColors.infoText,
                     side: BorderSide(
                       color: r.vence == null
                           ? AbakoColors.statusBajoDot

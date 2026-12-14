@@ -29,7 +29,7 @@ class BiometricLockScreen extends StatelessWidget {
                   Container(
                     width: 84,
                     height: 84,
-                    decoration: BoxDecoration(color: Colors.white.withValues(alpha: 0.12), shape: BoxShape.circle),
+                    decoration: BoxDecoration(color: AbakoColors.surface.withValues(alpha: 0.12), shape: BoxShape.circle),
                     child: const Icon(Icons.fingerprint, color: Colors.white, size: 46),
                   ),
                   const SizedBox(height: 24),

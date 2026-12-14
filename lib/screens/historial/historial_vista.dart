@@ -279,7 +279,7 @@ class _HistorialVistaState extends State<HistorialVista> {
       constraints: const BoxConstraints(minHeight: 54),
       padding: const EdgeInsets.fromLTRB(14, 4, 6, 4),
       decoration: BoxDecoration(
-        color: Colors.white,
+        color: AbakoColors.surface,
         borderRadius: BorderRadius.circular(14),
         border: Border.all(
           color: enfocado || producto != null
@@ -290,7 +290,7 @@ class _HistorialVistaState extends State<HistorialVista> {
       ),
       child: Row(
         children: [
-          const Icon(
+          Icon(
             Icons.search_rounded,
             size: 21,
             color: AbakoColors.textMuted,
@@ -329,7 +329,7 @@ class _HistorialVistaState extends State<HistorialVista> {
                         onPressed: _quitarProducto,
                         tooltip: 'Quitar producto (Esc)',
                         visualDensity: VisualDensity.compact,
-                        icon: const Icon(
+                        icon: Icon(
                           Icons.close_rounded,
                           size: 17,
                           color: AbakoColors.statusOkText,
@@ -375,7 +375,7 @@ class _HistorialVistaState extends State<HistorialVista> {
             IconButton(
               onPressed: () => setState(() => _buscarCtrl.clear()),
               tooltip: 'Borrar (Esc)',
-              icon: const Icon(
+              icon: Icon(
                 Icons.close_rounded,
                 size: 19,
                 color: AbakoColors.textMuted,
@@ -402,7 +402,7 @@ class _HistorialVistaState extends State<HistorialVista> {
             IconButton(
               onPressed: _escanear,
               tooltip: 'Escanear código',
-              icon: const Icon(
+              icon: Icon(
                 Icons.qr_code_scanner_rounded,
                 size: 21,
                 color: AbakoColors.textDark,
@@ -440,7 +440,7 @@ class _HistorialVistaState extends State<HistorialVista> {
       padding: const EdgeInsets.symmetric(horizontal: 6),
       child: Center(
         widthFactor: 1,
-        child: Container(width: 1, height: 24, color: const Color(0xFFD6D2C8)),
+        child: Container(width: 1, height: 24, color: AbakoColors.bordeFuerte),
       ),
     );
     final esRango = _periodo.tipo == TipoPeriodo.rango;
@@ -620,7 +620,7 @@ class _HistorialVistaState extends State<HistorialVista> {
         padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 28),
         child: Column(
           children: [
-            const Icon(
+            Icon(
               Icons.receipt_long_outlined,
               size: 30,
               color: AbakoColors.textMuted,
@@ -640,7 +640,7 @@ class _HistorialVistaState extends State<HistorialVista> {
                     _cambiarPeriodo(const Periodo(TipoPeriodo.todo)),
                 style: OutlinedButton.styleFrom(
                   foregroundColor: AbakoColors.statusOkText,
-                  side: const BorderSide(
+                  side: BorderSide(
                     color: AbakoColors.accentGreen,
                     width: 1.5,
                   ),
@@ -678,7 +678,7 @@ class _HistorialVistaState extends State<HistorialVista> {
     return Container(
       margin: const EdgeInsets.only(bottom: 28),
       decoration: BoxDecoration(
-        color: Colors.white,
+        color: AbakoColors.surface,
         borderRadius: BorderRadius.circular(16),
       ),
       child: id == null
@@ -688,7 +688,7 @@ class _HistorialVistaState extends State<HistorialVista> {
                 child: Column(
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    const Icon(
+                    Icon(
                       Icons.receipt_long_outlined,
                       size: 32,
                       color: AbakoColors.textMuted,
@@ -926,7 +926,7 @@ class _Sugerencias extends StatelessWidget {
                         ),
                       )
                     else
-                      const Icon(
+                      Icon(
                         Icons.chevron_right_rounded,
                         color: AbakoColors.textMuted,
                       ),

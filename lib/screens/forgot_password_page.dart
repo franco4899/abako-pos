@@ -117,7 +117,7 @@ class _ForgotPasswordPageState extends State<ForgotPasswordPage> {
                         ],
                       ),
                       Text(
-                        '© 2026 Abako · Hecho para tu negocio',
+                        '© 2026 Stock y Ventas · Hecho para tu negocio',
                         style: GoogleFonts.plusJakartaSans(
                           fontSize: 12,
                           color: AbakoColors.creamText.withValues(alpha: 0.5),
@@ -200,7 +200,7 @@ class _ForgotPasswordPageState extends State<ForgotPasswordPage> {
             child: Container(
               width: double.infinity,
               padding: const EdgeInsets.fromLTRB(24, 26, 24, 30),
-              decoration: const BoxDecoration(
+              decoration: BoxDecoration(
                 color: AbakoColors.cream,
                 borderRadius: BorderRadius.only(
                   topLeft: Radius.circular(22),
@@ -313,28 +313,28 @@ class _ForgotPasswordPageState extends State<ForgotPasswordPage> {
               color: AbakoColors.placeholder,
             ),
             filled: true,
-            fillColor: Colors.white,
+            fillColor: AbakoColors.campo,
             contentPadding: const EdgeInsets.symmetric(
               horizontal: 15,
               vertical: 13,
             ),
             border: OutlineInputBorder(
               borderRadius: BorderRadius.circular(12),
-              borderSide: const BorderSide(
+              borderSide: BorderSide(
                 color: AbakoColors.inputBorder,
                 width: 1.5,
               ),
             ),
             enabledBorder: OutlineInputBorder(
               borderRadius: BorderRadius.circular(12),
-              borderSide: const BorderSide(
+              borderSide: BorderSide(
                 color: AbakoColors.inputBorder,
                 width: 1.5,
               ),
             ),
             focusedBorder: OutlineInputBorder(
               borderRadius: BorderRadius.circular(12),
-              borderSide: const BorderSide(
+              borderSide: BorderSide(
                 color: AbakoColors.accentGreen,
                 width: 1.5,
               ),

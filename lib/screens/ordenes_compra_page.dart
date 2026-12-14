@@ -27,7 +27,7 @@ class OrdenesCompraButton extends StatelessWidget {
       ).push(MaterialPageRoute(builder: (_) => const OrdenesCompraPage())),
       style: OutlinedButton.styleFrom(
         foregroundColor: AbakoColors.textLabel,
-        side: const BorderSide(color: AbakoColors.inputBorder, width: 1.5),
+        side: BorderSide(color: AbakoColors.inputBorder, width: 1.5),
         padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 11),
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
       ),
@@ -222,7 +222,7 @@ class _OrdenesCompraPageState extends State<OrdenesCompraPage> {
     }) => Container(
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
-        color: verde ? AbakoColors.panelGreen : Colors.white,
+        color: verde ? AbakoColors.panelGreen : AbakoColors.surface,
         borderRadius: BorderRadius.circular(16),
       ),
       child: Column(
@@ -249,7 +249,7 @@ class _OrdenesCompraPageState extends State<OrdenesCompraPage> {
             style: txtBody(
               12.5,
               color: verde
-                  ? const Color(0xFFDCEBE2)
+                  ? AbakoColors.verdeSuave
                   : (color ?? AbakoColors.textMuted),
             ),
           ),
@@ -378,7 +378,7 @@ class _OrdenesCompraPageState extends State<OrdenesCompraPage> {
 
   ButtonStyle _contorno(Color fg, Color borde) => OutlinedButton.styleFrom(
     foregroundColor: fg,
-    backgroundColor: Colors.white,
+    backgroundColor: AbakoColors.surface,
     side: BorderSide(color: borde, width: 1.5),
     minimumSize: const Size(0, 46),
     padding: const EdgeInsets.symmetric(horizontal: 16),
@@ -479,8 +479,8 @@ class _FilaOrden extends StatelessWidget {
         onTap: onAbrir,
         child: Container(
           padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 12),
-          decoration: const BoxDecoration(
-            border: Border(top: BorderSide(color: Color(0xFFF0EEE8))),
+          decoration: BoxDecoration(
+            border: Border(top: BorderSide(color: AbakoColors.divisor)),
           ),
           child: compacta
               ? Row(

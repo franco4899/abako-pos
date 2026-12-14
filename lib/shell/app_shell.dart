@@ -16,6 +16,8 @@ import '../theme/abako_colors.dart';
 import '../utils/plataforma.dart';
 import '../widgets/abako_logo.dart';
 import '../widgets/atajos_dialog.dart';
+import '../widgets/indicador_sync.dart';
+import '../animaciones/nav_bar.dart';
 import 'navegacion.dart';
 
 class _NavItem {
@@ -177,7 +179,17 @@ class _AppShellState extends State<AppShell> {
                 : _pages(context),
             bottomNavigationBar: isDesktop
                 ? null
-                : _BottomNav(index: _index, onSelect: _select),
+                : Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      // En móvil solo aparece si algo no está al día.
+                      const Padding(
+                        padding: EdgeInsets.fromLTRB(12, 0, 12, 6),
+                        child: IndicadorSync(soloProblemas: true),
+                      ),
+                      _BottomNav(index: _index, onSelect: _select),
+                    ],
+                  ),
           ),
         );
       },
@@ -197,7 +209,7 @@ class _Sidebar extends StatelessWidget {
 
     return Container(
       width: 236,
-      color: Colors.white,
+      color: AbakoColors.surface,
       padding: const EdgeInsets.symmetric(vertical: 24, horizontal: 18),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -209,6 +221,8 @@ class _Sidebar extends StatelessWidget {
           const SizedBox(height: 30),
           for (var i = 0; i < _navItems.length; i++) _navTile(i),
           const Spacer(),
+          const IndicadorSync(),
+          const SizedBox(height: 10),
           InkWell(
             borderRadius: BorderRadius.circular(13),
             onTap: () => _showAccountMenu(context),
@@ -280,7 +294,7 @@ class _Sidebar extends StatelessWidget {
                     ),
                   ),
                   // Pista de que la tarjeta abre un menú (UX #19).
-                  const Icon(Icons.unfold_more, size: 18, color: AbakoColors.textMuted),
+                  Icon(Icons.unfold_more, size: 18, color: AbakoColors.textMuted),
                 ],
               );
                 },
@@ -367,44 +381,19 @@ class _BottomNav extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final masSeleccionado = _navAgrupados.contains(index);
-    return SafeArea(
-      top: false,
-      child: Container(
-        decoration: const BoxDecoration(
-          color: Colors.white,
-          border: Border(top: BorderSide(color: AbakoColors.inputBorder)),
-        ),
-        padding: const EdgeInsets.symmetric(vertical: 9, horizontal: 8),
-        child: Row(
-          children: [
-            for (final i in _navDirectos)
-              Expanded(
-                child: _BottomNavTile(
-                  icon: i == index ? _navItems[i].iconFilled : _navItems[i].icon,
-                  label: _navItems[i].label == 'Punto de venta' ? 'Vender' : _navItems[i].label,
-                  selected: i == index,
-                  onTap: () => onSelect(i),
-                ),
-              ),
-            Expanded(
-              child: _BottomNavTile(
-                icon: Icons.more_horiz,
-                label: 'Más',
-                selected: masSeleccionado,
-                onTap: () => _abrirMas(context),
-              ),
-            ),
-          ],
-        ),
-      ),
+    // Barra con íconos animados (lib/animaciones/nav_bar.dart): sus 5 ítems
+    // son Inicio, Vender, Caja, Inventario y Más, en el orden de _navDirectos.
+    final pestana = _navAgrupados.contains(index) ? _navDirectos.length : _navDirectos.indexOf(index);
+    return AbakoNavBar(
+      currentIndex: pestana,
+      onTap: (i) => i < _navDirectos.length ? onSelect(_navDirectos[i]) : _abrirMas(context),
     );
   }
 
   void _abrirMas(BuildContext context) {
     showModalBottomSheet(
       context: context,
-      backgroundColor: Colors.white,
+      backgroundColor: AbakoColors.surface,
       shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(20))),
       builder: (sheetContext) {
         return SafeArea(
@@ -430,7 +419,7 @@ class _BottomNav extends StatelessWidget {
                 ),
               const Divider(height: 1),
               ListTile(
-                leading: const Icon(Icons.logout, color: AbakoColors.statusAgotadoText),
+                leading: Icon(Icons.logout, color: AbakoColors.statusAgotadoText),
                 title: Text('Cerrar sesión',
                     style: GoogleFonts.plusJakartaSans(
                         fontWeight: FontWeight.w600, fontSize: 15, color: AbakoColors.statusAgotadoText)),
@@ -444,35 +433,6 @@ class _BottomNav extends StatelessWidget {
           ),
         );
       },
-    );
-  }
-}
-
-class _BottomNavTile extends StatelessWidget {
-  const _BottomNavTile({required this.icon, required this.label, required this.selected, required this.onTap});
-  final IconData icon;
-  final String label;
-  final bool selected;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final color = selected ? AbakoColors.accentGreen : AbakoColors.textFaint;
-    return InkWell(
-      onTap: onTap,
-      child: Padding(
-        padding: const EdgeInsets.symmetric(vertical: 4),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Icon(icon, size: 22, color: color),
-            const SizedBox(height: 3),
-            Text(label,
-                style: GoogleFonts.plusJakartaSans(
-                    fontSize: 10.5, fontWeight: selected ? FontWeight.w700 : FontWeight.w600, color: color)),
-          ],
-        ),
-      ),
     );
   }
 }

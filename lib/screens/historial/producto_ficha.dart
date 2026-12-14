@@ -85,7 +85,7 @@ class _Mov {
     ),
     'devolucion' => (
       'Devolución',
-      const Color(0xFFE3EFF5),
+      AbakoColors.infoBg,
       const Color(0xFF2D6A85),
     ),
     _ => (motivo, AbakoColors.surfaceMuted, AbakoColors.textLabel),
@@ -382,7 +382,7 @@ class _ProductoFichaState extends State<ProductoFicha> {
                       onPressed: () => setState(() => _limite += _porPagina),
                       style: OutlinedButton.styleFrom(
                         foregroundColor: AbakoColors.textLabel,
-                        side: const BorderSide(
+                        side: BorderSide(
                           color: AbakoColors.inputBorder,
                           width: 1.5,
                         ),
@@ -527,7 +527,7 @@ class _Encabezado extends StatelessWidget {
       },
       style: OutlinedButton.styleFrom(
         foregroundColor: AbakoColors.textDark,
-        side: const BorderSide(color: AbakoColors.inputBorder, width: 1.5),
+        side: BorderSide(color: AbakoColors.inputBorder, width: 1.5),
         minimumSize: const Size(0, 44),
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(11)),
       ),
@@ -707,8 +707,8 @@ class _CabeceraTabla extends StatelessWidget {
     final s = txtEyebrow(color: AbakoColors.textMuted);
     return Container(
       padding: const EdgeInsets.fromLTRB(14, 6, 14, 8),
-      decoration: const BoxDecoration(
-        border: Border(bottom: BorderSide(color: Color(0xFFECEAE3))),
+      decoration: BoxDecoration(
+        border: Border(bottom: BorderSide(color: AbakoColors.cardBorder)),
       ),
       child: Row(
         children: [
@@ -822,7 +822,7 @@ class _MovRow extends StatelessWidget {
                 ),
                 if (onTap != null) ...[
                   const SizedBox(width: 6),
-                  const Icon(
+                  Icon(
                     Icons.chevron_right_rounded,
                     size: 18,
                     color: AbakoColors.textMuted,
@@ -905,7 +905,7 @@ class _MovRow extends StatelessWidget {
             horizontal: ancha ? 14 : 8,
             vertical: 10,
           ),
-          decoration: const BoxDecoration(
+          decoration: BoxDecoration(
             border: Border(bottom: BorderSide(color: AbakoColors.surfaceMuted)),
           ),
           child: fila,

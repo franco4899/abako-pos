@@ -1,0 +1,5 @@
+# Copiar como android/key.properties (ese archivo NO se sube a git) y completar.
+storePassword=LA_CLAVE_DEL_ALMACEN
+keyPassword=LA_CLAVE_DEL_ALMACEN
+keyAlias=abako
+storeFile=C:/Users/franc/llaves/abako-release.jks
