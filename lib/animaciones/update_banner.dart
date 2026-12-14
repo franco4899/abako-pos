@@ -115,6 +115,7 @@ class _AbakoUpdateBannerState extends State<AbakoUpdateBanner> with TickerProvid
   bool _notesOpen = false;
   double _progress = 0;
   int _received = 0;
+  bool _waiting = false; // Android pausó la descarga esperando conexión
   File? _file;
   CancelToken? _cancel;
   String _errorText = '';
@@ -125,11 +126,17 @@ class _AbakoUpdateBannerState extends State<AbakoUpdateBanner> with TickerProvid
     _enter.forward().then((_) {
       if (mounted) _wiggle.forward();
     });
+    // Si quedó una descarga andando en segundo plano (o ya terminó), se
+    // retoma sola en vez de mostrar "Actualizar" de nuevo.
+    widget.updater.hasDownloadInProgress(widget.info).then((enCurso) {
+      if (enCurso && mounted && _state == _Up.idle) _download(silent: true);
+    });
   }
 
   @override
   void dispose() {
-    _cancel?.cancel();
+    // Solo deja de mirar: en Android la descarga sigue en segundo plano.
+    _cancel?.cancel(keepDownload: true);
     for (final c in [_enter, _wiggle, _bob, _shine, _notesAnim, _done, _shake]) {
       c.dispose();
     }
@@ -137,7 +144,9 @@ class _AbakoUpdateBannerState extends State<AbakoUpdateBanner> with TickerProvid
   }
 
   Future<void> _dismiss() async {
-    _cancel?.cancel();
+    // Esconder el banner no corta la descarga (sigue en las notificaciones);
+    // para eso está "Cancelar".
+    _cancel?.cancel(keepDownload: true);
     await _enter.animateBack(0, duration: const Duration(milliseconds: 300), curve: Curves.easeIn);
     widget.onDismissed();
   }
@@ -147,13 +156,14 @@ class _AbakoUpdateBannerState extends State<AbakoUpdateBanner> with TickerProvid
     _notesOpen ? _notesAnim.forward(from: 0) : _notesAnim.reverse();
   }
 
-  Future<void> _download() async {
-    HapticFeedback.selectionClick();
+  Future<void> _download({bool silent = false}) async {
+    if (!silent) HapticFeedback.selectionClick();
     final cancel = _cancel = CancelToken();
     setState(() {
       _state = _Up.downloading;
       _progress = 0;
       _received = 0;
+      _waiting = false;
       _notesOpen = false;
     });
     _notesAnim.value = 0;
@@ -164,6 +174,9 @@ class _AbakoUpdateBannerState extends State<AbakoUpdateBanner> with TickerProvid
       final file = await widget.updater.download(
         widget.info,
         cancel: cancel,
+        onWaiting: (w) {
+          if (mounted) setState(() => _waiting = w);
+        },
         onProgress: (r, total) {
           if (!mounted) return;
           setState(() {
@@ -236,7 +249,11 @@ class _AbakoUpdateBannerState extends State<AbakoUpdateBanner> with TickerProvid
 
   String get _subtitle => switch (_state) {
         _Up.idle => 'Versión ${widget.info.version}${widget.info.sizeLabel.isEmpty ? '' : ' · ${widget.info.sizeLabel}'}',
-        _Up.downloading => 'Desde tu servidor',
+        _Up.downloading => _waiting
+            ? 'Esperando conexión · sigue sola cuando vuelva'
+            : Platform.isAndroid
+                ? 'Sigue aunque cierres la app'
+                : 'Desde tu servidor',
         _Up.ready => Platform.isAndroid ? 'Tocá instalar para terminar' : 'La app se cierra para instalar',
         _Up.error => _errorText,
       };

@@ -18,6 +18,7 @@ import 'package:open_filex/open_filex.dart';
 import 'package:package_info_plus/package_info_plus.dart';
 import 'package:path_provider/path_provider.dart';
 
+import '../actualizaciones/descarga_android.dart';
 import '../actualizaciones/version_check.dart' show compararVersiones;
 
 class UpdateInfo {
@@ -51,8 +52,17 @@ String get plataformaActual => Platform.isAndroid ? 'android' : (Platform.isWind
 /// Para cortar una descarga en curso.
 class CancelToken {
   bool _cancelled = false;
+  bool _keepDownload = false;
   bool get isCancelled => _cancelled;
-  void cancel() => _cancelled = true;
+
+  /// Si es true, en Android solo se deja de mirar: la descarga sigue en
+  /// segundo plano (por ej. al cerrarse el banner con la app).
+  bool get keepDownload => _keepDownload;
+
+  void cancel({bool keepDownload = false}) {
+    _cancelled = true;
+    _keepDownload = keepDownload;
+  }
 }
 
 class UpdateCancelled implements Exception {}
@@ -93,12 +103,31 @@ class AppUpdater {
     }
   }
 
+  /// Si ya hay una descarga de esta versión en curso o terminada en
+  /// segundo plano (Android), para que el banner la retome sola.
+  Future<bool> hasDownloadInProgress(UpdateInfo info) async =>
+      Platform.isAndroid && await DescargaAndroid.enCurso(info.url) != null;
+
   /// Descarga el instalador. [onProgress] recibe bytes recibidos y total.
+  /// En Android la hace el gestor de descargas del sistema (sigue en segundo
+  /// plano y retoma si se corta la red); [onWaiting] avisa cuando está
+  /// esperando conexión.
   Future<File> download(
     UpdateInfo info, {
     required void Function(int received, int total) onProgress,
+    void Function(bool waiting)? onWaiting,
     CancelToken? cancel,
   }) async {
+    if (Platform.isAndroid) {
+      return DescargaAndroid.descargar(
+        info.url,
+        onProgress: (r, t) => onProgress(r, t > 0 ? t : info.sizeBytes),
+        onEsperando: onWaiting,
+        debeParar: () => cancel?.isCancelled ?? false,
+        quitar: () => !(cancel?.keepDownload ?? false),
+        alParar: UpdateCancelled.new,
+      );
+    }
     final dir = await getTemporaryDirectory();
     final name = info.url.pathSegments.isNotEmpty ? info.url.pathSegments.last : 'abako-${info.version}';
     final file = File('${dir.path}/$name');

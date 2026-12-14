@@ -4,7 +4,6 @@ import 'package:flutter/material.dart';
 
 import '../animaciones/update_banner.dart';
 import '../animaciones/update_service.dart';
-import 'descarga_apk.dart';
 import 'version_check.dart';
 
 /// Envuelve la app: la abre al toque y consulta el servidor por detrás.
@@ -27,16 +26,21 @@ class _ActualizacionGateState extends State<ActualizacionGate> {
   bool _puedeActualizar(InfoVersion info) =>
       Platform.isAndroid && info.url.isNotEmpty && !_descargando;
 
-  Future<void> _actualizar(String url) async {
+  Future<void> _actualizar(InfoVersion info) async {
     setState(() {
       _descargando = true;
       _progreso = null;
     });
     try {
-      final apk = await descargarApk(url, (p) {
-        if (mounted) setState(() => _progreso = p);
-      });
-      await abrirInstalador(apk);
+      // Misma descarga que el banner: en Android la hace el gestor del
+      // sistema, así que sigue aunque se corte la red o se cierre la app.
+      final apk = await _updater.download(
+        UpdateInfo(version: info.ultima, url: Uri.parse(info.url), sizeBytes: 0),
+        onProgress: (r, total) {
+          if (mounted) setState(() => _progreso = total > 0 ? r / total : null);
+        },
+      );
+      await _updater.install(apk);
     } catch (e) {
       if (mounted) {
         ScaffoldMessenger.maybeOf(context)?.showSnackBar(
@@ -54,7 +58,7 @@ class _ActualizacionGateState extends State<ActualizacionGate> {
             ? 'Descargando...'
             : 'Descargando ${(_progreso! * 100).round()}%')
         : const Text('Actualizar');
-    final onPressed = _puedeActualizar(info) ? () => _actualizar(info.url) : null;
+    final onPressed = _puedeActualizar(info) ? () => _actualizar(info) : null;
     return chico
         ? TextButton(onPressed: onPressed, child: texto)
         : FilledButton(onPressed: onPressed, child: texto);
