@@ -14,6 +14,8 @@ import '../utils/denominaciones.dart';
 import '../utils/formato.dart';
 import '../utils/money_input.dart';
 import '../utils/plataforma.dart';
+import 'caja/caja_controller.dart';
+import 'caja/caja_movil.dart';
 import 'historial/historial_comun.dart';
 
 const _uuid = Uuid();
@@ -83,9 +85,10 @@ const _qGananciaPorCaja = '''
   GROUP BY c.id
 ''';
 
-// Cobros con tarjeta/transferencia de la caja abierta, con qué se vendió,
-// para controlarlos contra Mercado Pago o el banco antes de cerrar.
-const _qDigitales = '''
+// Cobros de la caja abierta, con qué se vendió: los de tarjeta/transferencia
+// para controlarlos contra Mercado Pago o el banco antes de cerrar, y todos
+// para la lista de movimientos del celular.
+const _qCobros = '''
   SELECT p.id, p.metodo, p.monto, p.creado_en,
          (SELECT group_concat(pr.nombre ||
                    CASE WHEN -CAST(m.cantidad AS REAL) > 1
@@ -95,7 +98,7 @@ const _qDigitales = '''
            WHERE m.venta_id = p.venta_id AND m.motivo = 'venta') AS detalle
   FROM pagos_venta p
   JOIN ventas v ON v.id = p.venta_id AND v.estado <> 'anulada'
-  WHERE p.metodo <> 'Efectivo' AND p.creado_en >= ?
+  WHERE p.creado_en >= ?
   ORDER BY p.creado_en
 ''';
 
@@ -369,7 +372,7 @@ class _CajaPageState extends State<CajaPage> {
       setState(() => _digitales = const []);
       return;
     }
-    _subDigitales = db.watch(_qDigitales, parameters: [desde]).listen((rows) {
+    _subDigitales = db.watch(_qCobros, parameters: [desde]).listen((rows) {
       setState(
         () => _digitales = [
           for (final r in rows)
@@ -472,17 +475,18 @@ class _CajaPageState extends State<CajaPage> {
     });
   }
 
-  Future<void> _registrarMovimientoCaja(
+  Future<String> _registrarMovimientoCaja(
     String cajaId,
     String tipo,
     double monto,
     String? motivo,
   ) async {
+    final id = _uuid.v4();
     await db.execute(
       '''INSERT INTO movimientos_caja (id, caja_id, tipo, monto, motivo, creado_por, creado_en)
          VALUES (?, ?, ?, ?, ?, ?, ?)''',
       [
-        _uuid.v4(),
+        id,
         cajaId,
         tipo,
         monto,
@@ -491,6 +495,7 @@ class _CajaPageState extends State<CajaPage> {
         DateTime.now().toIso8601String(),
       ],
     );
+    return id;
   }
 
   /// Marca (o desmarca) una caja cerrada como "cierre por error" en su nota,
@@ -624,7 +629,7 @@ class _CajaAbiertaVista extends StatefulWidget {
     double gananciaSeparada,
   )
   onCerrar;
-  final Future<void> Function(String tipo, double monto, String? motivo)
+  final Future<String> Function(String tipo, double monto, String? motivo)
   onRegistrarMovimiento;
   final Widget pie;
 
@@ -645,6 +650,83 @@ class _CajaAbiertaVistaState extends State<_CajaAbiertaVista> {
   // Cobros digitales ya vistos en Mercado Pago o el banco. Solo sirve para
   // controlar antes de cerrar: no se guarda.
   final Set<String> _controlados = {};
+
+  // Celular (rediseño 2026-12-14): el conteo, los filtros y el cierre viven
+  // en este controller. No se libera al cerrar la caja: la pantalla de "Caja
+  // cerrada" lo sigue usando aunque esta vista ya no esté.
+  late final _ctrlMovil = CajaController(
+    onRegistrar: (ingreso, monto, motivo) => widget.onRegistrarMovimiento(
+      ingreso ? 'ingreso' : 'retiro',
+      monto,
+      motivo,
+    ),
+    onCerrar: (esperado, contado, nota, separada) =>
+        widget.onCerrar(esperado, contado, nota, separada),
+  );
+
+  Widget _vistaMovil(Widget? aviso) {
+    final caja = widget.caja;
+    final hoy = DateTime.now();
+    final ventas = <MedioPago, double>{
+      MedioPago.efectivo: widget.totales.efectivo,
+      MedioPago.transferencia: widget.totales.transferencia,
+      MedioPago.tarjeta: widget.totales.tarjeta,
+    };
+    final cobrosDigitales = <MedioPago, int>{};
+    final movs = <MovCaja>[
+      MovCaja(
+        id: 'apertura-${caja.id}',
+        tipo: TipoMovimiento.apertura,
+        titulo: 'Apertura · fondo inicial',
+        hora: caja.creadoEn,
+        medio: MedioPago.efectivo,
+        monto: caja.montoApertura,
+      ),
+      for (final c in widget.digitales)
+        MovCaja(
+          id: 'cobro-${c.id}',
+          tipo: TipoMovimiento.venta,
+          titulo: c.detalle.isEmpty ? 'Venta' : c.detalle,
+          hora: c.fecha,
+          medio: MedioPagoX.desdeMetodo(c.metodo),
+          monto: c.monto,
+        ),
+      for (final m in widget.movimientos)
+        MovCaja(
+          id: m.id,
+          tipo: m.esIngreso ? TipoMovimiento.ingreso : TipoMovimiento.egreso,
+          titulo: m.motivo?.trim().isNotEmpty == true
+              ? m.motivo!.trim()
+              : (m.esIngreso ? 'Ingreso de efectivo' : 'Retiro de efectivo'),
+          hora: m.creadoEn,
+          medio: MedioPago.efectivo,
+          monto: m.esIngreso ? m.monto : -m.monto,
+        ),
+    ]..sort((a, b) => b.hora.compareTo(a.hora));
+    for (final c in widget.digitales) {
+      final m = MedioPagoX.desdeMetodo(c.metodo);
+      if (m.esDigital) cobrosDigitales[m] = (cobrosDigitales[m] ?? 0) + 1;
+    }
+    final dia = soloDia(caja.creadoEn);
+    _ctrlMovil.actualizar(
+      turno: mismoDia(dia, hoy)
+          ? 'hoy'
+          : mismoDia(dia, soloDia(hoy, -1))
+          ? 'ayer'
+          : 'el ${fmtDiaMes(caja.creadoEn)}',
+      abiertaPor: _usuarioCorto(caja.abiertaPor) == '—'
+          ? ''
+          : _usuarioCorto(caja.abiertaPor),
+      apertura: caja.creadoEn,
+      fondoInicial: caja.montoApertura,
+      ventas: ventas,
+      cobrosDigitales: cobrosDigitales,
+      movimientos: movs,
+      ganancia: widget.totales.ganancia,
+      verGanancia: widget.verGanancia,
+    );
+    return CajaMovil(ctrl: _ctrlMovil, aviso: aviso);
+  }
 
   @override
   void dispose() {
@@ -858,6 +940,15 @@ class _CajaAbiertaVistaState extends State<_CajaAbiertaVista> {
   Widget build(BuildContext context) {
     final escritorio = widget.ancho >= 980;
     final angosto = widget.ancho < 700;
+    if (angosto) {
+      return SafeArea(
+        child: _vistaMovil(
+          widget.cajasAbiertas > 1
+              ? _CajasDuplicadasAviso(cantidad: widget.cajasAbiertas)
+              : null,
+        ),
+      );
+    }
     final gutter = angosto ? 16.0 : 32.0;
     final contado = _contado;
 
@@ -883,7 +974,10 @@ class _CajaAbiertaVistaState extends State<_CajaAbiertaVista> {
       esperado: _esperado,
     );
     final digital = _DigitalCard(
-      cobros: widget.digitales,
+      cobros: [
+        for (final c in widget.digitales)
+          if (c.metodo != 'Efectivo') c,
+      ],
       total: widget.totales.digital,
       controlados: _controlados,
       onToggle: (id) => setState(
@@ -1768,7 +1862,7 @@ class _ConteoCard extends StatelessWidget {
                   ),
                   const SizedBox(height: 2),
                   Text(
-                    _explicacionSeparar(ganancia, digital),
+                    explicacionSeparar(ganancia, digital),
                     style: txtBody(12.5, color: AbakoColors.textLabel),
                   ),
                   const SizedBox(height: 6),
@@ -1794,7 +1888,7 @@ class _ConteoCard extends StatelessWidget {
   }
 }
 
-String _explicacionSeparar(double ganancia, double digital) {
+String explicacionSeparar(double ganancia, double digital) {
   if (ganancia <= 0) return 'No hubo ganancia para separar.';
   if (digital >= ganancia) {
     return 'Ganancia ${fmtPesos(ganancia)}: ya entró ${fmtPesos(digital)} '
@@ -2191,7 +2285,7 @@ class _SepararGanancia extends StatelessWidget {
           ),
           const SizedBox(height: 3),
           Text(
-            _explicacionSeparar(ganancia, digital),
+            explicacionSeparar(ganancia, digital),
             style: txtBody(12, color: AbakoColors.statusOkText),
           ),
           const SizedBox(height: 8),
