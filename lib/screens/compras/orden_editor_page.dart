@@ -14,6 +14,8 @@ import '../../utils/product_avatar.dart';
 import '../../widgets/barcode_scan_screen.dart';
 import '../historial/historial_comun.dart';
 import 'compras_datos.dart';
+import 'orden_animaciones.dart';
+import 'orden_movil.dart';
 import 'recibir_orden_page.dart';
 
 /// Armar (o seguir armando) una orden. Cada cambio se guarda en el momento:
@@ -44,6 +46,8 @@ class _OrdenEditorPageState extends State<OrdenEditorPage> {
   late final String _id = widget.ordenId ?? nuevoId();
   OrdenCompra? _orden;
   List<LineaOrden> _lineas = const [];
+  // La hoja de la orden (celular) es otra ruta: escucha las líneas acá.
+  final _lineasVN = ValueNotifier<List<LineaOrden>>(const []);
   List<ProductoCompra>? _productos;
   List<({String nombre, int ordenes})> _proveedores = const [];
   int _semanas = 3;
@@ -69,6 +73,7 @@ class _OrdenEditorPageState extends State<OrdenEditorPage> {
       }),
       db.watch(qLineas, parameters: [_id]).listen((r) {
         setState(() => _lineas = r.map(LineaOrden.fromRow).toList());
+        _lineasVN.value = _lineas;
       }),
       db.watch(qProductosCompra, parameters: [desde30]).listen((r) {
         setState(() => _productos = r.map(ProductoCompra.fromRow).toList());
@@ -98,6 +103,7 @@ class _OrdenEditorPageState extends State<OrdenEditorPage> {
     } else {
       limpiarBorradorVacio(_id);
     }
+    _lineasVN.dispose();
     _proveedorCtrl.dispose();
     _buscarCtrl.dispose();
     _buscarFocus.dispose();
@@ -162,7 +168,7 @@ class _OrdenEditorPageState extends State<OrdenEditorPage> {
     final nuevo = await showDialog<double>(
       context: context,
       builder: (ctx) => AlertDialog(
-        backgroundColor: Colors.white,
+        backgroundColor: AbakoColors.surface,
         title: Text(
           'Costo de ${l.nombre}',
           style: txtDisplay(18, weight: FontWeight.w600),
@@ -225,8 +231,107 @@ class _OrdenEditorPageState extends State<OrdenEditorPage> {
     await cambiarProveedor(_id, _proveedorCtrl.text);
     await confirmarPedido(_id);
     if (!mounted) return;
-    mostrarSnack(context, 'Pedido confirmado: queda esperando la mercadería');
-    Navigator.of(context).pop();
+    final recibir = await mostrarPedidoConfirmado(
+      context,
+      resumen: resumenOrden(_lineas),
+      proveedor: _proveedorCtrl.text,
+      total: _lineas.fold(0.0, (t, l) => t + l.subtotal),
+    );
+    if (!mounted) return;
+    if (recibir == true) {
+      await _recibir();
+    } else {
+      Navigator.of(context).pop();
+    }
+  }
+
+  Future<void> _cantidad(LineaOrden l, double n) =>
+      n <= 0 ? quitarLinea(l.id) : cambiarCantidad(l.id, n);
+
+  /// Celular: la orden sube en una hoja para el repaso final.
+  Future<void> _abrirHoja() async {
+    final pendiente = _orden?.esPendiente ?? false;
+    final recibir = pendiente || widget.paraRecibir;
+    final accion = await showModalBottomSheet<bool>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: AbakoColors.creamOuter,
+      showDragHandle: true,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(26)),
+      ),
+      builder: (hoja) => FractionallySizedBox(
+        heightFactor: 0.9,
+        child: HojaOrden(
+          lineas: _lineasVN,
+          onCantidad: _cantidad,
+          onCosto: (l, c) => cambiarCosto(l.id, c),
+          onQuitar: (l) => quitarLinea(l.id),
+          onCopiar: _copiar,
+          textoPrincipal: recibir ? 'Recibir' : 'Confirmar pedido',
+          onPrincipal: () => Navigator.pop(hoja, true),
+          onCerrar: () => Navigator.pop(hoja, false),
+        ),
+      ),
+    );
+    if (accion != true || !mounted) return;
+    recibir ? await _recibir() : await _confirmar();
+  }
+
+  /// Celular: elegir un proveedor usado o escribir uno nuevo.
+  Future<void> _hojaProveedor() async {
+    await showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: AbakoColors.surface,
+      showDragHandle: true,
+      builder: (hoja) => Padding(
+        padding: EdgeInsets.fromLTRB(
+          20,
+          0,
+          20,
+          20 + MediaQuery.of(hoja).viewInsets.bottom,
+        ),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Text('Proveedor', style: txtDisplay(19, weight: FontWeight.w600)),
+            const SizedBox(height: 12),
+            TextField(
+              controller: _proveedorCtrl,
+              autofocus: _proveedores.isEmpty,
+              textCapitalization: TextCapitalization.words,
+              onChanged: _onProveedor,
+              onSubmitted: (_) => Navigator.pop(hoja),
+              style: txtBody(15),
+              decoration: const InputDecoration(hintText: 'Ej. El Portal'),
+            ),
+            if (_proveedores.isNotEmpty) ...[
+              const SizedBox(height: 14),
+              Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                children: [
+                  for (final p in _proveedores.take(8))
+                    ChipFiltro(
+                      label: '${p.nombre} · ${p.ordenes}',
+                      activo:
+                          p.nombre.toLowerCase() ==
+                          _proveedorCtrl.text.trim().toLowerCase(),
+                      onTap: () {
+                        _elegirProveedor(p.nombre);
+                        Navigator.pop(hoja);
+                      },
+                    ),
+                ],
+              ),
+            ],
+          ],
+        ),
+      ),
+    );
+    if (mounted) setState(() {});
   }
 
   Future<void> _recibir() async {
@@ -242,7 +347,7 @@ class _OrdenEditorPageState extends State<OrdenEditorPage> {
     final ok = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
-        backgroundColor: Colors.white,
+        backgroundColor: AbakoColors.surface,
         title: Text(
           '¿Descartar el borrador?',
           style: txtDisplay(19, weight: FontWeight.w600),
@@ -389,27 +494,20 @@ class _OrdenEditorPageState extends State<OrdenEditorPage> {
                       ),
                     );
                   }
-                  return Column(
-                    children: [
-                      Expanded(
-                        child: ListView(
-                          padding: const EdgeInsets.fromLTRB(16, 14, 16, 24),
-                          children: [
-                            agregar,
-                            const SizedBox(height: 14),
-                            TarjetaHist(
-                              padding: const EdgeInsets.all(16),
-                              child: lista,
-                            ),
-                          ],
-                        ),
-                      ),
-                      Container(
-                        color: Colors.white,
-                        padding: const EdgeInsets.fromLTRB(16, 10, 16, 12),
-                        child: SafeArea(top: false, child: pie),
-                      ),
-                    ],
+                  return OrdenMovil(
+                    proveedor: proveedor,
+                    onTocarProveedor: _hojaProveedor,
+                    semanas: _semanas,
+                    onSemanas: (n) => setState(() => _semanas = n),
+                    buscarCtrl: _buscarCtrl,
+                    onBuscar: () => setState(() {}),
+                    onEscanear: esEscritorio ? null : _escanear,
+                    productos: productos,
+                    lineas: _lineas,
+                    onAgregar: (p, n) => agregarLinea(_id, p, n),
+                    onCantidad: _cantidad,
+                    onSumarSugeridos: _agregarTodos,
+                    onVerOrden: _abrirHoja,
                   );
                 },
               ),
@@ -459,15 +557,15 @@ class _PanelAgregar extends StatelessWidget {
     contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 13),
     border: OutlineInputBorder(
       borderRadius: BorderRadius.circular(12),
-      borderSide: const BorderSide(color: AbakoColors.inputBorder, width: 1.5),
+      borderSide: BorderSide(color: AbakoColors.inputBorder, width: 1.5),
     ),
     enabledBorder: OutlineInputBorder(
       borderRadius: BorderRadius.circular(12),
-      borderSide: const BorderSide(color: AbakoColors.inputBorder, width: 1.5),
+      borderSide: BorderSide(color: AbakoColors.inputBorder, width: 1.5),
     ),
     focusedBorder: OutlineInputBorder(
       borderRadius: BorderRadius.circular(12),
-      borderSide: const BorderSide(color: AbakoColors.accentGreen, width: 2),
+      borderSide: BorderSide(color: AbakoColors.accentGreen, width: 2),
     ),
   );
 
@@ -649,8 +747,8 @@ class _PanelAgregar extends StatelessWidget {
             for (final s in sugeridos.take(12))
               Container(
                 constraints: const BoxConstraints(minHeight: 56),
-                decoration: const BoxDecoration(
-                  border: Border(top: BorderSide(color: Color(0xFFF0EEE8))),
+                decoration: BoxDecoration(
+                  border: Border(top: BorderSide(color: AbakoColors.divisor)),
                 ),
                 child: Row(
                   children: [
@@ -682,7 +780,7 @@ class _PanelAgregar extends StatelessWidget {
                             onPressed: () => onAgregar(s.producto, s.cantidad),
                             style: OutlinedButton.styleFrom(
                               foregroundColor: AbakoColors.statusOkText,
-                              side: const BorderSide(
+                              side: BorderSide(
                                 color: AbakoColors.accentGreen,
                                 width: 1.5,
                               ),
@@ -713,10 +811,7 @@ class _PanelAgregar extends StatelessWidget {
                 onPressed: onAgregarTodos,
                 style: OutlinedButton.styleFrom(
                   foregroundColor: AbakoColors.statusOkText,
-                  side: const BorderSide(
-                    color: AbakoColors.accentGreen,
-                    width: 1.5,
-                  ),
+                  side: BorderSide(color: AbakoColors.accentGreen, width: 1.5),
                   minimumSize: const Size(0, 44),
                   shape: RoundedRectangleBorder(
                     borderRadius: BorderRadius.circular(10),
@@ -860,7 +955,7 @@ class _FilaLineaState extends State<_FilaLinea> {
             padding: EdgeInsets.zero,
             backgroundColor: AbakoColors.cream,
             foregroundColor: AbakoColors.textLabel,
-            side: const BorderSide(color: AbakoColors.inputBorder, width: 1.5),
+            side: BorderSide(color: AbakoColors.inputBorder, width: 1.5),
             shape: RoundedRectangleBorder(
               borderRadius: BorderRadius.circular(9),
             ),
@@ -871,8 +966,8 @@ class _FilaLineaState extends State<_FilaLinea> {
     );
     return Container(
       padding: const EdgeInsets.symmetric(vertical: 10),
-      decoration: const BoxDecoration(
-        border: Border(top: BorderSide(color: Color(0xFFF0EEE8))),
+      decoration: BoxDecoration(
+        border: Border(top: BorderSide(color: AbakoColors.divisor)),
       ),
       child: Wrap(
         crossAxisAlignment: WrapCrossAlignment.center,
@@ -938,10 +1033,7 @@ class _FilaLineaState extends State<_FilaLinea> {
             onPressed: widget.onCosto,
             style: OutlinedButton.styleFrom(
               foregroundColor: AbakoColors.textDark,
-              side: const BorderSide(
-                color: AbakoColors.inputBorder,
-                width: 1.5,
-              ),
+              side: BorderSide(color: AbakoColors.inputBorder, width: 1.5),
               minimumSize: const Size(110, 38),
               shape: RoundedRectangleBorder(
                 borderRadius: BorderRadius.circular(9),
@@ -998,7 +1090,7 @@ class _PieOrden extends StatelessWidget {
   Widget build(BuildContext context) {
     ButtonStyle contorno() => OutlinedButton.styleFrom(
       foregroundColor: AbakoColors.statusOkText,
-      side: const BorderSide(color: AbakoColors.accentGreen, width: 1.5),
+      side: BorderSide(color: AbakoColors.accentGreen, width: 1.5),
       minimumSize: const Size(0, 48),
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
     );
