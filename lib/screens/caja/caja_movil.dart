@@ -25,10 +25,23 @@ void _avisar(BuildContext context, String texto, Color punto) {
               width: 26,
               height: 26,
               decoration: BoxDecoration(color: punto, shape: BoxShape.circle),
-              child: Icon(Icons.check_rounded, size: 16, color: CajaColores.sobreAcento),
+              child: Icon(
+                Icons.check_rounded,
+                size: 16,
+                color: CajaColores.sobreAcento,
+              ),
             ),
             const SizedBox(width: 10),
-            Expanded(child: Text(texto, style: CajaTexto.cuerpo(14, peso: FontWeight.w800, color: CajaColores.fondo))),
+            Expanded(
+              child: Text(
+                texto,
+                style: CajaTexto.cuerpo(
+                  14,
+                  peso: FontWeight.w800,
+                  color: CajaColores.fondo,
+                ),
+              ),
+            ),
           ],
         ),
       ),
@@ -67,49 +80,71 @@ class CajaMovil extends StatelessWidget {
           ingresoInicial: ingreso,
           conTeclado: true,
           onCancelar: () => Navigator.pop(hoja),
-          onRegistrado: (ingreso, monto) => Navigator.pop(hoja, (ingreso, monto)),
+          onRegistrado: (ingreso, monto) =>
+              Navigator.pop(hoja, (ingreso, monto)),
         ),
       ),
     );
     if (mov != null && context.mounted) {
       final (ing, monto) = mov;
-      _avisar(context, '${ing ? 'Ingreso' : 'Egreso'} de ${formatoPesos(monto)} registrado',
-          ing ? CajaColores.acento : _coral);
+      _avisar(
+        context,
+        '${ing ? 'Ingreso' : 'Egreso'} de ${formatoPesos(monto)} registrado',
+        ing ? CajaColores.acento : _coral,
+      );
     }
   }
 
   @override
   Widget build(BuildContext context) {
+    // Se redibuja con cada cambio del controller (filtro, movimiento nuevo):
+    // sin esto los filtros Efectivo/Digital no hacían nada.
+    return ListenableBuilder(
+      listenable: ctrl,
+      builder: (context, _) => _contenido(context),
+    );
+  }
+
+  Widget _contenido(BuildContext context) {
     final movs = ctrl.movimientos;
     return Column(
       children: [
         _Encabezado(ctrl: ctrl, compacto: true),
-        if (aviso != null) Padding(padding: const EdgeInsets.fromLTRB(16, 4, 16, 4), child: aviso),
+        if (aviso != null)
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 4, 16, 4),
+            child: aviso,
+          ),
         Padding(
           padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
-          child: Row(
-            children: [
-              Expanded(
-                child: TarjetaCuenta(
-                  titulo: 'Efectivo',
-                  subtitulo: 'debería haber en el cajón',
-                  monto: ctrl.efectivoEsperado,
-                  color: CajaColores.acento,
-                  icono: Icons.payments_outlined,
+          // Las dos tarjetas a la misma altura aunque un subtítulo ocupe
+          // dos renglones y el otro uno.
+          child: IntrinsicHeight(
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Expanded(
+                  child: TarjetaCuenta(
+                    titulo: 'Efectivo',
+                    subtitulo: 'debería haber en el cajón',
+                    monto: ctrl.efectivoEsperado,
+                    color: CajaColores.acento,
+                    icono: Icons.payments_outlined,
+                  ),
                 ),
-              ),
-              const SizedBox(width: 10),
-              Expanded(
-                child: TarjetaCuenta(
-                  titulo: 'Digital',
-                  subtitulo: 'transferencias y tarjetas',
-                  monto: ctrl.digital,
-                  color: const Color(0xFFA99DFF),
-                  icono: Icons.credit_card_rounded,
-                  delay: const Duration(milliseconds: 80),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: TarjetaCuenta(
+                    titulo: 'Digital',
+                    subtitulo: 'transferencias y tarjetas',
+                    monto: ctrl.digital,
+                    color: CajaColores.violeta,
+                    icono: Icons.credit_card_rounded,
+                    delay: const Duration(milliseconds: 80),
+                  ),
                 ),
-              ),
-            ],
+              ],
+            ),
           ),
         ),
         Padding(
@@ -134,7 +169,9 @@ class CajaMovil extends StatelessWidget {
                   texto: 'Egreso',
                   icono: Icons.arrow_upward_rounded,
                   colorIcono: _coral,
-                  onTap: ctrl.cerrada ? null : () => _movimiento(context, false),
+                  onTap: ctrl.cerrada
+                      ? null
+                      : () => _movimiento(context, false),
                 ),
               ),
               const SizedBox(width: 8),
@@ -143,7 +180,9 @@ class CajaMovil extends StatelessWidget {
                   texto: 'Cerrar caja',
                   icono: Icons.lock_outline_rounded,
                   relleno: true,
-                  onTap: ctrl.cerrada ? null : () => abrirCierreCaja(context, ctrl, escritorio: false),
+                  onTap: ctrl.cerrada
+                      ? null
+                      : () => abrirCierreCaja(context, ctrl, escritorio: false),
                 ),
               ),
             ],
@@ -153,7 +192,12 @@ class CajaMovil extends StatelessWidget {
           padding: const EdgeInsets.fromLTRB(16, 12, 16, 6),
           child: Row(
             children: [
-              Expanded(child: Text('Movimientos', style: CajaTexto.cuerpo(15, peso: FontWeight.w800))),
+              Expanded(
+                child: Text(
+                  'Movimientos',
+                  style: CajaTexto.cuerpo(15, peso: FontWeight.w800),
+                ),
+              ),
               _FiltroMovimientos(ctrl: ctrl, ancho: 222, alto: 36),
             ],
           ),
@@ -161,8 +205,14 @@ class CajaMovil extends StatelessWidget {
         Expanded(
           child: movs.isEmpty
               ? Center(
-                  child: Text('No hay movimientos con este filtro.',
-                      style: CajaTexto.cuerpo(14, peso: FontWeight.w500, color: CajaColores.textoSuave)),
+                  child: Text(
+                    'No hay movimientos con este filtro.',
+                    style: CajaTexto.cuerpo(
+                      14,
+                      peso: FontWeight.w500,
+                      color: CajaColores.textoSuave,
+                    ),
+                  ),
                 )
               : ListView.builder(
                   padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
@@ -170,7 +220,9 @@ class CajaMovil extends StatelessWidget {
                   itemBuilder: (_, i) => Aparecer(
                     key: ValueKey('mov-${ctrl.filtro.name}-${movs[i].id}'),
                     delay: Duration(milliseconds: math.min(i, 10) * 40),
-                    desde: movs[i].id == ctrl.ultimoId ? const Offset(0, -0.4) : const Offset(0, 0.25),
+                    desde: movs[i].id == ctrl.ultimoId
+                        ? const Offset(0, -0.4)
+                        : const Offset(0, 0.25),
                     child: _Destello(
                       activo: movs[i].id == ctrl.ultimoId,
                       child: FilaMovimiento(mov: movs[i]),
@@ -184,7 +236,13 @@ class CajaMovil extends StatelessWidget {
 }
 
 class _BotonAccion extends StatelessWidget {
-  const _BotonAccion({required this.texto, required this.icono, required this.onTap, this.colorIcono, this.relleno = false});
+  const _BotonAccion({
+    required this.texto,
+    required this.icono,
+    required this.onTap,
+    this.colorIcono,
+    this.relleno = false,
+  });
 
   final String texto;
   final IconData icono;
@@ -197,12 +255,16 @@ class _BotonAccion extends StatelessWidget {
     final estilo = TextButton.styleFrom(
       backgroundColor: relleno ? CajaColores.acento : CajaColores.superficie,
       foregroundColor: relleno ? CajaColores.sobreAcento : CajaColores.texto,
-      disabledBackgroundColor: relleno ? const Color(0x663CE6B4) : CajaColores.superficie,
+      disabledBackgroundColor: relleno
+          ? CajaColores.acento.withAlpha(102)
+          : CajaColores.superficie,
       minimumSize: const Size(0, 52),
       padding: const EdgeInsets.symmetric(horizontal: 6),
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(14),
-        side: relleno ? BorderSide.none : BorderSide(color: CajaColores.bordeFuerte, width: 1.5),
+        side: relleno
+            ? BorderSide.none
+            : BorderSide(color: CajaColores.bordeFuerte, width: 1.5),
       ),
       textStyle: CajaTexto.cuerpo(14, peso: FontWeight.w800),
     );
@@ -228,10 +290,13 @@ class _Encabezado extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final a = ctrl.apertura;
-    final hora = '${a.hour.toString().padLeft(2, '0')}:${a.minute.toString().padLeft(2, '0')}';
+    final hora =
+        '${a.hour.toString().padLeft(2, '0')}:${a.minute.toString().padLeft(2, '0')}';
     final cerrada = ctrl.cerrada;
     return Padding(
-      padding: compacto ? const EdgeInsets.fromLTRB(6, 10, 16, 6) : EdgeInsets.zero,
+      padding: compacto
+          ? const EdgeInsets.fromLTRB(6, 10, 16, 6)
+          : EdgeInsets.zero,
       child: Row(
         children: [
           // En la app Caja es una pestaña: la flecha solo si hay adónde volver.
@@ -250,8 +315,14 @@ class _Encabezado extends StatelessWidget {
               children: [
                 Text('Caja', style: CajaTexto.display(compacto ? 20 : 24)),
                 const SizedBox(height: 2),
-                Text('Abierta ${ctrl.turno} $hora${ctrl.abiertaPor.isEmpty ? '' : ' · ${ctrl.abiertaPor}'}',
-                    style: CajaTexto.cuerpo(compacto ? 12.5 : 13, peso: FontWeight.w500, color: CajaColores.textoSuave)),
+                Text(
+                  'Abierta ${ctrl.turno} $hora${ctrl.abiertaPor.isEmpty ? '' : ' · ${ctrl.abiertaPor}'}',
+                  style: CajaTexto.cuerpo(
+                    compacto ? 12.5 : 13,
+                    peso: FontWeight.w500,
+                    color: CajaColores.textoSuave,
+                  ),
+                ),
               ],
             ),
           ),
@@ -260,7 +331,9 @@ class _Encabezado extends StatelessWidget {
             height: 30,
             padding: const EdgeInsets.symmetric(horizontal: 12),
             decoration: BoxDecoration(
-              color: cerrada ? CajaColores.superficie2 : const Color(0x1F3CE6B4),
+              color: cerrada
+                  ? CajaColores.superficie2
+                  : CajaColores.acento.withAlpha(31),
               borderRadius: BorderRadius.circular(999),
             ),
             child: Row(
@@ -270,14 +343,23 @@ class _Encabezado extends StatelessWidget {
                   width: 7,
                   height: 7,
                   decoration: BoxDecoration(
-                    color: cerrada ? CajaColores.textoMedio : CajaColores.acento,
+                    color: cerrada
+                        ? CajaColores.textoMedio
+                        : CajaColores.acento,
                     shape: BoxShape.circle,
                   ),
                 ),
                 const SizedBox(width: 6),
-                Text(cerrada ? 'Cerrada' : 'Abierta',
-                    style: CajaTexto.cuerpo(12.5,
-                        peso: FontWeight.w800, color: cerrada ? CajaColores.textoMedio : CajaColores.acento)),
+                Text(
+                  cerrada ? 'Cerrada' : 'Abierta',
+                  style: CajaTexto.cuerpo(
+                    12.5,
+                    peso: FontWeight.w800,
+                    color: cerrada
+                        ? CajaColores.textoMedio
+                        : CajaColores.acento,
+                  ),
+                ),
               ],
             ),
           ),
@@ -328,7 +410,10 @@ class TarjetaCuenta extends StatelessWidget {
               child: Container(
                 width: grande ? 96 : 70,
                 height: grande ? 96 : 70,
-                decoration: BoxDecoration(color: color.withAlpha(30), shape: BoxShape.circle),
+                decoration: BoxDecoration(
+                  color: color.withAlpha(30),
+                  shape: BoxShape.circle,
+                ),
               ),
             ),
             Padding(
@@ -340,7 +425,14 @@ class TarjetaCuenta extends StatelessWidget {
                     children: [
                       Icon(icono, size: grande ? 18 : 16, color: color),
                       const SizedBox(width: 7),
-                      Text(titulo, style: CajaTexto.cuerpo(grande ? 14 : 13, peso: FontWeight.w700, color: CajaColores.textoMedio)),
+                      Text(
+                        titulo,
+                        style: CajaTexto.cuerpo(
+                          grande ? 14 : 13,
+                          peso: FontWeight.w700,
+                          color: CajaColores.textoMedio,
+                        ),
+                      ),
                     ],
                   ),
                   const SizedBox(height: 6),
@@ -349,12 +441,21 @@ class TarjetaCuenta extends StatelessWidget {
                     child: FittedBox(
                       fit: BoxFit.scaleDown,
                       alignment: Alignment.centerLeft,
-                      child: TotalAnimado(total: monto, estilo: CajaTexto.display(grande ? 30 : 22)),
+                      child: TotalAnimado(
+                        total: monto,
+                        estilo: CajaTexto.display(grande ? 30 : 22),
+                      ),
                     ),
                   ),
                   const SizedBox(height: 6),
-                  Text(subtitulo,
-                      style: CajaTexto.cuerpo(grande ? 13 : 12, peso: FontWeight.w500, color: const Color(0xFF8C98A8))),
+                  Text(
+                    subtitulo,
+                    style: CajaTexto.cuerpo(
+                      grande ? 13 : 12,
+                      peso: FontWeight.w500,
+                      color: CajaColores.textoSuave,
+                    ),
+                  ),
                 ],
               ),
             ),
@@ -367,7 +468,11 @@ class TarjetaCuenta extends StatelessWidget {
 
 /// Lo cobrado por medio de pago, con la barra apilada que crece al aparecer.
 class TarjetaCobrado extends StatelessWidget {
-  const TarjetaCobrado({super.key, required this.ctrl, this.delay = const Duration(milliseconds: 160)});
+  const TarjetaCobrado({
+    super.key,
+    required this.ctrl,
+    this.delay = const Duration(milliseconds: 160),
+  });
 
   final CajaController ctrl;
   final Duration delay;
@@ -393,10 +498,19 @@ class TarjetaCobrado extends StatelessWidget {
             Row(
               children: [
                 Expanded(
-                  child: Text('Cobrado hoy por medio',
-                      style: CajaTexto.cuerpo(13, peso: FontWeight.w700, color: CajaColores.textoMedio)),
+                  child: Text(
+                    'Cobrado hoy por medio',
+                    style: CajaTexto.cuerpo(
+                      13,
+                      peso: FontWeight.w700,
+                      color: CajaColores.textoMedio,
+                    ),
+                  ),
                 ),
-                Text(formatoPesos(ctrl.totalVentas), style: CajaTexto.cuerpo(13, peso: FontWeight.w800)),
+                Text(
+                  formatoPesos(ctrl.totalVentas),
+                  style: CajaTexto.cuerpo(13, peso: FontWeight.w800),
+                ),
               ],
             ),
             const SizedBox(height: 10),
@@ -414,9 +528,13 @@ class TarjetaCobrado extends StatelessWidget {
                         for (final m in MedioPago.values) ...[
                           Container(
                             width: disponible * (ventas[m] ?? 0) / total * f,
-                            decoration: BoxDecoration(color: m.color, borderRadius: BorderRadius.circular(3)),
+                            decoration: BoxDecoration(
+                              color: m.color,
+                              borderRadius: BorderRadius.circular(3),
+                            ),
                           ),
-                          if (m != MedioPago.values.last) const SizedBox(width: 3),
+                          if (m != MedioPago.values.last)
+                            const SizedBox(width: 3),
                         ],
                       ],
                     );
@@ -438,16 +556,31 @@ class TarjetaCobrado extends StatelessWidget {
                           Container(
                             width: 8,
                             height: 8,
-                            decoration: BoxDecoration(color: m.color, borderRadius: BorderRadius.circular(2)),
+                            decoration: BoxDecoration(
+                              color: m.color,
+                              borderRadius: BorderRadius.circular(2),
+                            ),
                           ),
                           const SizedBox(width: 7),
                           Expanded(
-                            child: Text(m.etiqueta,
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: CajaTexto.cuerpo(12.5, peso: FontWeight.w500, color: CajaColores.textoSuave)),
+                            child: Text(
+                              m.etiqueta,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: CajaTexto.cuerpo(
+                                12.5,
+                                peso: FontWeight.w500,
+                                color: CajaColores.textoSuave,
+                              ),
+                            ),
                           ),
-                          Text(formatoPesos(ventas[m] ?? 0), style: CajaTexto.cuerpo(12.5, peso: FontWeight.w700)),
+                          Text(
+                            formatoPesos(ventas[m] ?? 0),
+                            style: CajaTexto.cuerpo(
+                              12.5,
+                              peso: FontWeight.w700,
+                            ),
+                          ),
                         ],
                       ),
                     ),
@@ -462,7 +595,11 @@ class TarjetaCobrado extends StatelessWidget {
 }
 
 class _FiltroMovimientos extends StatelessWidget {
-  const _FiltroMovimientos({required this.ctrl, required this.ancho, required this.alto});
+  const _FiltroMovimientos({
+    required this.ctrl,
+    required this.ancho,
+    required this.alto,
+  });
 
   final CajaController ctrl;
   final double ancho;
@@ -498,9 +635,9 @@ class SegmentadoDeslizante<T> extends StatelessWidget {
     Color? colorPastilla,
     Color? colorTextoActivo,
     Color? fondo,
-  })  : colorPastilla = colorPastilla ?? CajaColores.acento,
-        colorTextoActivo = colorTextoActivo ?? CajaColores.sobreAcento,
-        fondo = fondo ?? CajaColores.superficie;
+  }) : colorPastilla = colorPastilla ?? CajaColores.acento,
+       colorTextoActivo = colorTextoActivo ?? CajaColores.sobreAcento,
+       fondo = fondo ?? CajaColores.superficie;
 
   final List<(T, String)> opciones;
   final T valor;
@@ -536,7 +673,10 @@ class SegmentadoDeslizante<T> extends StatelessWidget {
               heightFactor: 1,
               child: AnimatedContainer(
                 duration: const Duration(milliseconds: 300),
-                decoration: BoxDecoration(color: colorPastilla, borderRadius: BorderRadius.circular(alto * 0.22)),
+                decoration: BoxDecoration(
+                  color: colorPastilla,
+                  borderRadius: BorderRadius.circular(alto * 0.22),
+                ),
               ),
             ),
           ),
@@ -553,9 +693,13 @@ class SegmentadoDeslizante<T> extends StatelessWidget {
                       child: Center(
                         child: AnimatedDefaultTextStyle(
                           duration: const Duration(milliseconds: 250),
-                          style: CajaTexto.cuerpo(alto > 40 ? 14 : 12.5,
-                              peso: FontWeight.w800,
-                              color: o.$1 == valor ? colorTextoActivo : CajaColores.textoMedio),
+                          style: CajaTexto.cuerpo(
+                            alto > 40 ? 14 : 12.5,
+                            peso: FontWeight.w800,
+                            color: o.$1 == valor
+                                ? colorTextoActivo
+                                : CajaColores.textoMedio,
+                          ),
                           child: Text(o.$2),
                         ),
                       ),
@@ -586,15 +730,27 @@ class FilaMovimiento extends StatelessWidget {
       TipoMovimiento.egreso => Icons.arrow_upward_rounded,
       TipoMovimiento.apertura => Icons.lock_open_rounded,
     };
-    final fondoIcono = sale ? const Color(0x24FF7A66) : (esVenta ? CajaColores.superficie2 : const Color(0x1F3CE6B4));
-    final colorIcono = sale ? _coral : (esVenta ? CajaColores.textoMedio : CajaColores.acento);
-    final colorMonto = sale ? _coral : (esVenta ? CajaColores.texto : CajaColores.acento);
-    final montoTxt = '${mov.monto > 0 ? '+ ' : '− '}${formatoPesos(mov.monto.abs())}';
+    final fondoIcono = sale
+        ? const Color(0x24FF7A66)
+        : (esVenta
+              ? CajaColores.superficie2
+              : CajaColores.acento.withAlpha(31));
+    final colorIcono = sale
+        ? _coral
+        : (esVenta ? CajaColores.textoMedio : CajaColores.acento);
+    final colorMonto = sale
+        ? _coral
+        : (esVenta ? CajaColores.texto : CajaColores.acento);
+    final montoTxt =
+        '${mov.monto > 0 ? '+ ' : '− '}${formatoPesos(mov.monto.abs())}';
 
     final iconoW = Container(
       width: tabla ? 34 : 38,
       height: tabla ? 34 : 38,
-      decoration: BoxDecoration(color: fondoIcono, borderRadius: BorderRadius.circular(tabla ? 10 : 12)),
+      decoration: BoxDecoration(
+        color: fondoIcono,
+        borderRadius: BorderRadius.circular(tabla ? 10 : 12),
+      ),
       child: Icon(icono, size: 18, color: colorIcono),
     );
     final medio = Row(
@@ -603,24 +759,41 @@ class FilaMovimiento extends StatelessWidget {
         Container(
           width: tabla ? 8 : 6,
           height: tabla ? 8 : 6,
-          decoration: BoxDecoration(color: mov.medio.color, borderRadius: BorderRadius.circular(2)),
+          decoration: BoxDecoration(
+            color: mov.medio.color,
+            borderRadius: BorderRadius.circular(2),
+          ),
         ),
         const SizedBox(width: 6),
-        Text(mov.medio.etiqueta,
-            style: CajaTexto.cuerpo(tabla ? 13.5 : 12.5,
-                peso: FontWeight.w500, color: tabla ? CajaColores.textoMedio : CajaColores.textoSuave)),
+        Text(
+          mov.medio.etiqueta,
+          style: CajaTexto.cuerpo(
+            tabla ? 13.5 : 12.5,
+            peso: FontWeight.w500,
+            color: tabla ? CajaColores.textoMedio : CajaColores.textoSuave,
+          ),
+        ),
       ],
     );
 
     if (tabla) {
       return Container(
         padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
-        decoration: BoxDecoration(border: Border(bottom: BorderSide(color: CajaColores.divisor))),
+        decoration: BoxDecoration(
+          border: Border(bottom: BorderSide(color: CajaColores.divisor)),
+        ),
         child: Row(
           children: [
             SizedBox(
               width: 80,
-              child: Text(mov.horaTexto, style: CajaTexto.cuerpo(14, peso: FontWeight.w500, color: CajaColores.textoSuave)),
+              child: Text(
+                mov.horaTexto,
+                style: CajaTexto.cuerpo(
+                  14,
+                  peso: FontWeight.w500,
+                  color: CajaColores.textoSuave,
+                ),
+              ),
             ),
             Expanded(
               child: Row(
@@ -628,8 +801,12 @@ class FilaMovimiento extends StatelessWidget {
                   iconoW,
                   const SizedBox(width: 12),
                   Expanded(
-                    child: Text(mov.titulo,
-                        maxLines: 1, overflow: TextOverflow.ellipsis, style: CajaTexto.cuerpo(14.5, peso: FontWeight.w700)),
+                    child: Text(
+                      mov.titulo,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: CajaTexto.cuerpo(14.5, peso: FontWeight.w700),
+                    ),
                   ),
                 ],
               ),
@@ -637,8 +814,15 @@ class FilaMovimiento extends StatelessWidget {
             SizedBox(width: 150, child: medio),
             SizedBox(
               width: 140,
-              child: Text(montoTxt,
-                  textAlign: TextAlign.right, style: CajaTexto.cuerpo(15, peso: FontWeight.w800, color: colorMonto)),
+              child: Text(
+                montoTxt,
+                textAlign: TextAlign.right,
+                style: CajaTexto.cuerpo(
+                  15,
+                  peso: FontWeight.w800,
+                  color: colorMonto,
+                ),
+              ),
             ),
           ],
         ),
@@ -647,7 +831,9 @@ class FilaMovimiento extends StatelessWidget {
 
     return Container(
       padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 6),
-      decoration: BoxDecoration(border: Border(bottom: BorderSide(color: CajaColores.divisor))),
+      decoration: BoxDecoration(
+        border: Border(bottom: BorderSide(color: CajaColores.divisor)),
+      ),
       child: Row(
         children: [
           iconoW,
@@ -656,11 +842,23 @@ class FilaMovimiento extends StatelessWidget {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(mov.titulo, maxLines: 1, overflow: TextOverflow.ellipsis, style: CajaTexto.cuerpo(14.5, peso: FontWeight.w700)),
+                Text(
+                  mov.titulo,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: CajaTexto.cuerpo(14.5, peso: FontWeight.w700),
+                ),
                 const SizedBox(height: 2),
                 Row(
                   children: [
-                    Text(mov.horaTexto, style: CajaTexto.cuerpo(12.5, peso: FontWeight.w500, color: CajaColores.textoSuave)),
+                    Text(
+                      mov.horaTexto,
+                      style: CajaTexto.cuerpo(
+                        12.5,
+                        peso: FontWeight.w500,
+                        color: CajaColores.textoSuave,
+                      ),
+                    ),
                     const SizedBox(width: 6),
                     medio,
                   ],
@@ -668,7 +866,14 @@ class FilaMovimiento extends StatelessWidget {
               ],
             ),
           ),
-          Text(montoTxt, style: CajaTexto.cuerpo(15, peso: FontWeight.w800, color: colorMonto)),
+          Text(
+            montoTxt,
+            style: CajaTexto.cuerpo(
+              15,
+              peso: FontWeight.w800,
+              color: colorMonto,
+            ),
+          ),
         ],
       ),
     );
@@ -728,8 +933,19 @@ class FormularioMovimiento extends StatefulWidget {
 }
 
 class _FormularioMovimientoState extends State<FormularioMovimiento> {
-  static const _motivosIngreso = ['Cambio para el cajón', 'Aporte del dueño', 'Cobro de deuda', 'Otro ingreso'];
-  static const _motivosEgreso = ['Gastos varios', 'Pago a proveedor', 'Retiro del dueño', 'Sueldos', 'Otro egreso'];
+  static const _motivosIngreso = [
+    'Cambio para el cajón',
+    'Aporte del dueño',
+    'Cobro de deuda',
+    'Otro ingreso',
+  ];
+  static const _motivosEgreso = [
+    'Gastos varios',
+    'Pago a proveedor',
+    'Retiro del dueño',
+    'Sueldos',
+    'Otro egreso',
+  ];
 
   late bool _ingreso = widget.ingresoInicial;
   String _monto = '';
@@ -746,9 +962,9 @@ class _FormularioMovimientoState extends State<FormularioMovimiento> {
   }
 
   void _tipo(bool ingreso) => setState(() {
-        _ingreso = ingreso;
-        _motivo = ingreso ? _motivosIngreso.first : _motivosEgreso.first;
-      });
+    _ingreso = ingreso;
+    _motivo = ingreso ? _motivosIngreso.first : _motivosEgreso.first;
+  });
 
   void _tecla(String t) {
     HapticFeedback.selectionClick();
@@ -771,7 +987,11 @@ class _FormularioMovimientoState extends State<FormularioMovimiento> {
     final monto = _montoN.toDouble();
     final motivo = _motivo;
     try {
-      await widget.ctrl.registrarMovimiento(ingreso: ingreso, monto: monto, motivo: motivo);
+      await widget.ctrl.registrarMovimiento(
+        ingreso: ingreso,
+        monto: monto,
+        motivo: motivo,
+      );
     } finally {
       if (mounted) setState(() => _guardando = false);
     }
@@ -806,8 +1026,18 @@ class _FormularioMovimientoState extends State<FormularioMovimiento> {
         if (widget.onCancelar != null)
           TextButton(
             onPressed: widget.onCancelar,
-            style: TextButton.styleFrom(foregroundColor: CajaColores.textoSuave, minimumSize: const Size(0, 44)),
-            child: Text('Cancelar', style: CajaTexto.cuerpo(14.5, peso: FontWeight.w700, color: CajaColores.textoSuave)),
+            style: TextButton.styleFrom(
+              foregroundColor: CajaColores.textoSuave,
+              minimumSize: const Size(0, 44),
+            ),
+            child: Text(
+              'Cancelar',
+              style: CajaTexto.cuerpo(
+                14.5,
+                peso: FontWeight.w700,
+                color: CajaColores.textoSuave,
+              ),
+            ),
           ),
       ],
     );
@@ -820,8 +1050,14 @@ class _FormularioMovimientoState extends State<FormularioMovimiento> {
         const SizedBox(width: 8),
         Expanded(
           child: Text(
-            _ingreso ? 'En efectivo · entra al cajón' : 'En efectivo · sale del cajón',
-            style: CajaTexto.cuerpo(13.5, peso: FontWeight.w600, color: CajaColores.textoSuave),
+            _ingreso
+                ? 'En efectivo · entra al cajón'
+                : 'En efectivo · sale del cajón',
+            style: CajaTexto.cuerpo(
+              13.5,
+              peso: FontWeight.w600,
+              color: CajaColores.textoSuave,
+            ),
           ),
         ),
       ],
@@ -848,7 +1084,10 @@ class _FormularioMovimientoState extends State<FormularioMovimiento> {
     final boton = AnimatedContainer(
       duration: const Duration(milliseconds: 300),
       height: 56,
-      decoration: BoxDecoration(color: _tono, borderRadius: BorderRadius.circular(14)),
+      decoration: BoxDecoration(
+        color: _tono,
+        borderRadius: BorderRadius.circular(14),
+      ),
       child: Material(
         type: MaterialType.transparency,
         child: InkWell(
@@ -858,7 +1097,14 @@ class _FormularioMovimientoState extends State<FormularioMovimiento> {
             child: AnimatedOpacity(
               duration: const Duration(milliseconds: 200),
               opacity: _montoN == 0 ? 0.5 : 1,
-              child: Text(etiquetaBoton, style: CajaTexto.cuerpo(16, peso: FontWeight.w800, color: CajaColores.sobreAcento)),
+              child: Text(
+                etiquetaBoton,
+                style: CajaTexto.cuerpo(
+                  16,
+                  peso: FontWeight.w800,
+                  color: CajaColores.sobreAcento,
+                ),
+              ),
             ),
           ),
         ),
@@ -873,15 +1119,26 @@ class _FormularioMovimientoState extends State<FormularioMovimiento> {
           children: [
             selectorTipo,
             const SizedBox(height: 14),
-            Text(_ingreso ? 'Entra a la caja' : 'Sale de la caja',
-                textAlign: TextAlign.center,
-                style: CajaTexto.cuerpo(13, peso: FontWeight.w600, color: CajaColores.textoSuave)),
+            Text(
+              _ingreso ? 'Entra a la caja' : 'Sale de la caja',
+              textAlign: TextAlign.center,
+              style: CajaTexto.cuerpo(
+                13,
+                peso: FontWeight.w600,
+                color: CajaColores.textoSuave,
+              ),
+            ),
             Latido(
               valor: _monto,
               child: AnimatedDefaultTextStyle(
                 duration: const Duration(milliseconds: 200),
                 textAlign: TextAlign.center,
-                style: CajaTexto.display(40, color: _montoN == 0 ? const Color(0xFF5E6B7B) : CajaColores.texto),
+                style: CajaTexto.display(
+                  40,
+                  color: _montoN == 0
+                      ? CajaColores.textoTenue
+                      : CajaColores.texto,
+                ),
                 child: Text(formatoPesos(_montoN)),
               ),
             ),
@@ -918,7 +1175,20 @@ class _FormularioMovimientoState extends State<FormularioMovimiento> {
               crossAxisSpacing: 8,
               childAspectRatio: 2.1,
               children: [
-                for (final t in ['1', '2', '3', '4', '5', '6', '7', '8', '9', '000', '0', 'del'])
+                for (final t in [
+                  '1',
+                  '2',
+                  '3',
+                  '4',
+                  '5',
+                  '6',
+                  '7',
+                  '8',
+                  '9',
+                  '000',
+                  '0',
+                  'del',
+                ])
                   _Tecla(texto: t, onTap: () => _tecla(t)),
               ],
             ),
@@ -942,13 +1212,22 @@ class _FormularioMovimientoState extends State<FormularioMovimiento> {
           const SizedBox(height: 18),
           selectorTipo,
           const SizedBox(height: 18),
-          Text(_ingreso ? 'Monto que entra' : 'Monto que sale',
-              style: CajaTexto.cuerpo(13.5, peso: FontWeight.w700, color: CajaColores.textoMedio)),
+          Text(
+            _ingreso ? 'Monto que entra' : 'Monto que sale',
+            style: CajaTexto.cuerpo(
+              13.5,
+              peso: FontWeight.w700,
+              color: CajaColores.textoMedio,
+            ),
+          ),
           const SizedBox(height: 8),
           TextField(
             controller: _campo,
             keyboardType: TextInputType.number,
-            inputFormatters: [FilteringTextInputFormatter.digitsOnly, LengthLimitingTextInputFormatter(8)],
+            inputFormatters: [
+              FilteringTextInputFormatter.digitsOnly,
+              LengthLimitingTextInputFormatter(8),
+            ],
             onChanged: (v) => setState(() => _monto = v),
             onSubmitted: (_) => _registrar(),
             style: CajaTexto.display(28),
@@ -956,20 +1235,37 @@ class _FormularioMovimientoState extends State<FormularioMovimiento> {
               prefixText: '\$  ',
               prefixStyle: CajaTexto.display(24, color: CajaColores.textoTenue),
               hintText: '0',
-              hintStyle: CajaTexto.display(28, color: const Color(0xFF5E6B7B)),
+              hintStyle: CajaTexto.display(28, color: CajaColores.textoTenue),
               filled: true,
               fillColor: CajaColores.fondo,
               enabledBorder: bordeCampo,
               focusedBorder: bordeCampo,
-              contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 16),
+              contentPadding: const EdgeInsets.symmetric(
+                horizontal: 16,
+                vertical: 16,
+              ),
             ),
           ),
           const SizedBox(height: 18),
-          Text('Medio', style: CajaTexto.cuerpo(13.5, peso: FontWeight.w700, color: CajaColores.textoMedio)),
+          Text(
+            'Medio',
+            style: CajaTexto.cuerpo(
+              13.5,
+              peso: FontWeight.w700,
+              color: CajaColores.textoMedio,
+            ),
+          ),
           const SizedBox(height: 8),
           medios,
           const SizedBox(height: 18),
-          Text('Motivo', style: CajaTexto.cuerpo(13.5, peso: FontWeight.w700, color: CajaColores.textoMedio)),
+          Text(
+            'Motivo',
+            style: CajaTexto.cuerpo(
+              13.5,
+              peso: FontWeight.w700,
+              color: CajaColores.textoMedio,
+            ),
+          ),
           const SizedBox(height: 8),
           chipsMotivo,
           const SizedBox(height: 20),
@@ -977,7 +1273,12 @@ class _FormularioMovimientoState extends State<FormularioMovimiento> {
           const SizedBox(height: 12),
           Text(
             'Lo que cargues en efectivo suma o resta del cajón; en transferencia, de la cuenta digital.',
-            style: CajaTexto.cuerpo(13, peso: FontWeight.w500, color: const Color(0xFF8C98A8), alto: 1.5),
+            style: CajaTexto.cuerpo(
+              13,
+              peso: FontWeight.w500,
+              color: CajaColores.textoSuave,
+              alto: 1.5,
+            ),
           ),
         ],
       ),
@@ -1014,7 +1315,10 @@ class _Chip extends StatelessWidget {
       decoration: BoxDecoration(
         color: activo ? fondoActivo : Colors.transparent,
         borderRadius: BorderRadius.circular(radio),
-        border: Border.all(color: activo ? borde : CajaColores.bordeFuerte, width: 1.5),
+        border: Border.all(
+          color: activo ? borde : CajaColores.bordeFuerte,
+          width: 1.5,
+        ),
       ),
       child: Material(
         type: MaterialType.transparency,
@@ -1025,8 +1329,14 @@ class _Chip extends StatelessWidget {
             padding: const EdgeInsets.symmetric(horizontal: 14),
             child: Center(
               widthFactor: 1,
-              child: Text(texto,
-                  style: CajaTexto.cuerpo(13.5, peso: FontWeight.w700, color: activo ? colorActivo : CajaColores.textoMedio)),
+              child: Text(
+                texto,
+                style: CajaTexto.cuerpo(
+                  13.5,
+                  peso: FontWeight.w700,
+                  color: activo ? colorActivo : CajaColores.textoMedio,
+                ),
+              ),
             ),
           ),
         ),
@@ -1070,8 +1380,15 @@ class _TeclaState extends State<_Tecla> {
             ),
             alignment: Alignment.center,
             child: borrar
-                ? Icon(Icons.backspace_outlined, color: CajaColores.texto, size: 22)
-                : Text(widget.texto, style: CajaTexto.display(20, peso: FontWeight.w500)),
+                ? Icon(
+                    Icons.backspace_outlined,
+                    color: CajaColores.texto,
+                    size: 22,
+                  )
+                : Text(
+                    widget.texto,
+                    style: CajaTexto.display(20, peso: FontWeight.w500),
+                  ),
           ),
         ),
       ),

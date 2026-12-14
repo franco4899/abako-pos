@@ -330,7 +330,7 @@ class _CierreCajaState extends State<CierreCaja> {
                     const SizedBox(height: 4),
                     Text(
                       'Compará cada uno con el resumen de Mercado Pago, el banco o el posnet y tocá para marcarlo.',
-                      style: CajaTexto.cuerpo(13, peso: FontWeight.w500, color: const Color(0xFF8C98A8), alto: 1.45),
+                      style: CajaTexto.cuerpo(13, peso: FontWeight.w500, color: CajaColores.textoSuave, alto: 1.45),
                     ),
                   ],
                 ),
@@ -571,7 +571,7 @@ class _BarraPasos extends StatelessWidget {
                             ? CajaColores.texto
                             : paso > i
                                 ? CajaColores.textoSuave
-                                : const Color(0xFF5E6B7B)),
+                                : CajaColores.textoTenue),
                     child: Text(etiquetas[i]),
                   ),
                 ],
@@ -668,7 +668,7 @@ class _ResumenConteo extends StatelessWidget {
         ),
         const SizedBox(height: 10),
         Text('Debería haber ${formatoPesos(ctrl.efectivoEsperado)} en efectivo',
-            style: CajaTexto.cuerpo(12.5, peso: FontWeight.w500, color: const Color(0xFF8C98A8))),
+            style: CajaTexto.cuerpo(12.5, peso: FontWeight.w500, color: CajaColores.textoSuave)),
         if (sinTarjeta) ...[const SizedBox(height: 12), chip],
       ],
     );
@@ -676,14 +676,14 @@ class _ResumenConteo extends StatelessWidget {
   }
 }
 
-const _tintasBillete = <int, (Color, Color, Color)>{
+final _tintasBillete = <int, (Color, Color, Color)>{
   20000: (Color(0xFF2A2433), Color(0xFF4A3A5C), Color(0xFFE0C8FF)),
   10000: (Color(0xFF1F2E3D), Color(0xFF355270), Color(0xFFA8D5FF)),
   2000: (Color(0xFF1E3330), Color(0xFF2F5A50), Color(0xFF9FF0D6)),
   1000: (Color(0xFF3A2A1C), Color(0xFF664527), Color(0xFFFFC98A)),
   500: (Color(0xFF2F3320), Color(0xFF56603A), Color(0xFFDDEB9A)),
   200: (Color(0xFF33232A), Color(0xFF5E3A49), Color(0xFFFFB3CB)),
-  100: (Color(0xFF262B33), Color(0xFF454E5C), Color(0xFFC9D2DD)),
+  100: (Color(0xFF262B33), Color(0xFF454E5C), CajaColores.textoMedio),
 };
 
 class _FilaBillete extends StatelessWidget {
@@ -727,6 +727,7 @@ class _FilaBillete extends StatelessWidget {
         _StepperConteo(
           cantidad: n,
           etiqueta: formatoPesos(denominacion),
+          onTipeado: (v) => ctrl.setBilletes(denominacion, v),
           onMas: () {
             HapticFeedback.selectionClick();
             ctrl.setBilletes(denominacion, n + 1);
@@ -761,20 +762,66 @@ class _FilaBillete extends StatelessWidget {
   }
 }
 
-class _StepperConteo extends StatelessWidget {
-  const _StepperConteo({required this.cantidad, required this.etiqueta, required this.onMas, required this.onMenos});
+/// [−] cantidad [+]. La cantidad también se puede tipear (solo números),
+/// para cuando hay muchos billetes del mismo valor.
+class _StepperConteo extends StatefulWidget {
+  const _StepperConteo({
+    required this.cantidad,
+    required this.etiqueta,
+    required this.onMas,
+    required this.onMenos,
+    required this.onTipeado,
+  });
 
   final int cantidad;
   final String etiqueta;
   final VoidCallback onMas;
   final VoidCallback? onMenos;
+  final ValueChanged<int> onTipeado;
+
+  @override
+  State<_StepperConteo> createState() => _StepperConteoState();
+}
+
+class _StepperConteoState extends State<_StepperConteo> {
+  late final _campo = TextEditingController(text: _texto(widget.cantidad));
+  final _foco = FocusNode();
+
+  static String _texto(int n) => n == 0 ? '' : '$n';
+
+  @override
+  void initState() {
+    super.initState();
+    // Al tocar el número se selecciona todo, así se reemplaza de una.
+    _foco.addListener(() {
+      if (_foco.hasFocus) {
+        _campo.selection = TextSelection(baseOffset: 0, extentOffset: _campo.text.length);
+      }
+    });
+  }
+
+  @override
+  void didUpdateWidget(_StepperConteo old) {
+    super.didUpdateWidget(old);
+    // Cambió con + / − o con "Empezar de cero": actualizar el campo.
+    if ((int.tryParse(_campo.text) ?? 0) != widget.cantidad) {
+      _campo.text = _texto(widget.cantidad);
+    }
+  }
+
+  @override
+  void dispose() {
+    _campo.dispose();
+    _foco.dispose();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
-    final activo = cantidad > 0;
+    final activo = widget.cantidad > 0;
     return AnimatedContainer(
       duration: const Duration(milliseconds: 250),
-      width: 120,
+      width: 136,
       height: 44,
       decoration: BoxDecoration(
         color: activo ? CajaColores.superficie : Colors.transparent,
@@ -782,29 +829,39 @@ class _StepperConteo extends StatelessWidget {
         border: Border.all(color: activo ? CajaColores.bordeFuerte : CajaColores.borde),
       ),
       child: Row(
-        mainAxisAlignment: MainAxisAlignment.spaceBetween,
         children: [
           IconButton(
-            onPressed: onMenos,
-            tooltip: 'Un billete de $etiqueta menos',
+            onPressed: widget.onMenos,
+            tooltip: 'Un billete de ${widget.etiqueta} menos',
             icon: Icon(Icons.remove_rounded, size: 20, color: activo ? CajaColores.texto : CajaColores.textoTenue),
           ),
-          Latido(
-            valor: cantidad,
-            child: AnimatedSwitcher(
-              duration: const Duration(milliseconds: 180),
-              transitionBuilder: (c, a) => FadeTransition(
-                opacity: a,
-                child: SlideTransition(position: Tween(begin: const Offset(0, 0.4), end: Offset.zero).animate(a), child: c),
+          Expanded(
+            child: Latido(
+              valor: widget.cantidad,
+              child: TextField(
+                controller: _campo,
+                focusNode: _foco,
+                textAlign: TextAlign.center,
+                keyboardType: TextInputType.number,
+                inputFormatters: [
+                  FilteringTextInputFormatter.digitsOnly,
+                  LengthLimitingTextInputFormatter(4),
+                ],
+                onChanged: (t) => widget.onTipeado(int.tryParse(t) ?? 0),
+                style: CajaTexto.cuerpo(16, peso: FontWeight.w800, color: activo ? CajaColores.texto : CajaColores.textoTenue),
+                decoration: InputDecoration(
+                  isDense: true,
+                  border: InputBorder.none,
+                  contentPadding: EdgeInsets.zero,
+                  hintText: '0',
+                  hintStyle: CajaTexto.cuerpo(16, peso: FontWeight.w800, color: CajaColores.textoTenue),
+                ),
               ),
-              child: Text('$cantidad',
-                  key: ValueKey(cantidad),
-                  style: CajaTexto.cuerpo(16, peso: FontWeight.w800, color: activo ? CajaColores.texto : CajaColores.textoTenue)),
             ),
           ),
           IconButton(
-            onPressed: onMas,
-            tooltip: 'Un billete de $etiqueta más',
+            onPressed: widget.onMas,
+            tooltip: 'Un billete de ${widget.etiqueta} más',
             icon: Icon(Icons.add_rounded, size: 20, color: CajaColores.acento),
           ),
         ],
@@ -904,7 +961,7 @@ class _FilaDigital extends StatelessWidget {
       child: AnimatedContainer(
         duration: const Duration(milliseconds: 250),
         decoration: BoxDecoration(
-          color: ok ? const Color(0x123CE6B4) : CajaColores.superficie,
+          color: ok ? CajaColores.acento.withAlpha(18) : CajaColores.superficie,
           borderRadius: BorderRadius.circular(compacta ? 14 : 16),
           border: Border.all(color: ok ? CajaColores.acento : CajaColores.bordeFuerte, width: 1.5),
         ),
@@ -934,7 +991,7 @@ class _FilaDigital extends StatelessWidget {
                         monto,
                         const SizedBox(height: 2),
                         Text('$fuente · $cobros cobros',
-                            style: CajaTexto.cuerpo(12, peso: FontWeight.w500, color: const Color(0xFF8C98A8))),
+                            style: CajaTexto.cuerpo(12, peso: FontWeight.w500, color: CajaColores.textoSuave)),
                       ],
                     )
                   : Row(
@@ -1019,7 +1076,7 @@ class _CampoNota extends StatelessWidget {
       children: [
         Text.rich(TextSpan(children: [
           TextSpan(text: '¿Por qué la diferencia? ', style: CajaTexto.cuerpo(13.5, peso: FontWeight.w700)),
-          TextSpan(text: '(opcional)', style: CajaTexto.cuerpo(13.5, peso: FontWeight.w500, color: const Color(0xFF8C98A8))),
+          TextSpan(text: '(opcional)', style: CajaTexto.cuerpo(13.5, peso: FontWeight.w500, color: CajaColores.textoSuave)),
         ])),
         const SizedBox(height: 6),
         TextField(
