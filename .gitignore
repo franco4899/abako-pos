@@ -43,6 +43,7 @@ app.*.map.json
 /android/app/debug
 /android/app/profile
 /android/app/release
+/android/build/
 
 # Config local con token de dev y keys (ver lib/powersync_config.dart)
 lib/powersync_config.dart
