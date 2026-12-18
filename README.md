@@ -99,6 +99,7 @@ docs/screenshots/
 1. Crear un proyecto en [Supabase](https://supabase.com) y correr en orden los scripts de `supabase/migrations/` en el SQL Editor.
 2. Crear una instancia de [PowerSync](https://www.powersync.com) conectada a ese Postgres, con autenticación de Supabase.
 3. Copiar `lib/powersync_config.example.dart` como `lib/powersync_config.dart` y completar las URLs y la clave pública.
+   Hacer lo mismo con `lib/actualizaciones/servidor_config.example.dart` → `lib/actualizaciones/servidor_config.dart` (URL del servidor de actualizaciones).
 4. Ejecutar:
 
 ```bash

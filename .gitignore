@@ -47,6 +47,8 @@ app.*.map.json
 
 # Config local con token de dev y keys (ver lib/powersync_config.dart)
 lib/powersync_config.dart
+# URL del servidor de actualizaciones (ver lib/actualizaciones/servidor_config.example.dart)
+lib/actualizaciones/servidor_config.dart
 
 # Estado local de la CLI de Supabase (ref del proyecto, URL del pooler)
 supabase/.temp/

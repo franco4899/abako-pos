@@ -4,8 +4,9 @@ import 'dart:io' show Platform;
 import 'package:http/http.dart' as http;
 import 'package:package_info_plus/package_info_plus.dart';
 
-// URL fija (Tailscale Funnel, https): sirve desde cualquier lado y para todas las plataformas.
-const servidorActualizaciones = 'https://TU-SERVIDOR';
+import 'servidor_config.dart';
+
+export 'servidor_config.dart' show servidorActualizaciones;
 
 enum EstadoVersion { alDia, hayNueva, obligatoria }
 
